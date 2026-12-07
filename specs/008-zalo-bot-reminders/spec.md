@@ -102,3 +102,49 @@ Lệnh nhận ở bất kỳ vị trí trong tin (nhóm có thể yêu cầu @bo
 - Migration `20261207010000_zalo_group_admin.sql`: thêm 2 cột, thay `fn_zalo_link_class` 3 tham số bằng bản 5 tham số (thêm người gõ lệnh, bắt buộc).
 - Kiểm thử: test Node (lệnh, quyền, buổi kế tiếp, tin thủ công) + PGlite; review chỉ đọc Gemini `gemini-4-hydrogen-medium --mode plan`: không lỗi quyền,
   lưu ý khoảng lệch vài giây giữa migration và deploy `zalo-bot` (chấp nhận, deploy liền nhau).
+
+## Bổ sung 2: nhiều bot Zalo (2026-12-07) — ĐÃ DEPLOY
+Lý do: Zalo giới hạn 1 bot tối đa 3 nhóm. Người dùng chọn: **admin tự thêm bot trên web**.
+
+### Thiết kế
+- Bảng `zalo_bots`: id, zalo_bot_id (từ getMe, UNIQUE), display_name, account_name, token_secret_id + webhook_secret_id (**Supabase Vault**, mã hoá),
+  is_active, last_error, created_by, created_at. RLS bật, chỉ service role. RPC SECURITY DEFINER (service_role): tạo bot (ghi Vault), đọc secret của 1 bot,
+  đổi token, xoá bot (xoá cả secret Vault).
+- `zalo_configs.bot_id` → bot đã nhận lệnh `/link` trong nhóm đó. Bot hiện tại (token trong biến môi trường) được chuyển vào bảng khi deploy
+  (để mọi bot quản lý một chỗ); lớp đang liên kết được gán bot này.
+- Webhook mỗi bot: `…/zalo-bot?bot=<id>`, secret riêng từng bot. `zalo-bot` tra bot theo `bot`, kiểm secret, trả lời bằng token của bot đó; `/link` lưu `bot_id`.
+- `zalo-reminders` và "Gửi tin thử" gửi bằng token của bot gắn với lớp. Bot bị tắt/xoá → không gửi, báo lỗi ở thẻ lớp.
+- Function mới `zalo-bots` (ADMIN): danh sách (tên, tài khoản, số nhóm đang liên kết, trạng thái webhook), thêm bot bằng token (getMe kiểm tra token,
+  chống trùng, sinh secret, setWebhook tự động), bật/tắt, xoá (chặn nếu còn nhóm liên kết, trừ khi xác nhận huỷ liên kết), đăng ký lại webhook.
+  Token **không bao giờ trả về trình duyệt**.
+- Giao diện: thẻ **Bot Zalo** trong Cài đặt lớp hiện lớp đang dùng bot nào; nút **Quản lý bot Zalo** mở modal danh sách bot + "Thêm bot" (dán token).
+  Khi chưa liên kết, hướng dẫn gợi ý bot còn chỗ (vd "Bot Exam Edu 3/3 nhóm — đã đầy", "Bot Exam Edu 2 — 0/3").
+
+### Tasks
+- [x] M1 (Backend — Claude) Migration `zalo_bots` + Vault RPC + `zalo_configs.bot_id`; test PGlite (stub schema vault).
+- [x] M2 (Backend — Claude) `zalo-bot` đa bot + `zalo-reminders`/`class-zalo` gửi theo bot; test Node.
+- [x] M3 (Backend — Gemini high) Function `zalo-bots` + logic + test.
+- [x] M4 (FE — Gemini high) Modal Quản lý bot + thẻ lớp hiện bot; `api.js` (Claude).
+- [x] M5 Review chéo (Gemini plan), test, build, headless.
+- [x] M6 (chờ cho phép) db push, chuyển bot hiện tại vào bảng, deploy, đăng ký lại webhook bot hiện tại sang URL mới, commit + push.
+
+### Hợp đồng API nhiều bot (chốt khi implement)
+`zalo-bots` (ADMIN, kiểm mỗi request; token KHÔNG BAO GIỜ trả về):
+- `GET` → `{ maxGroups: 3, bots: [{ id, zaloBotId, displayName, accountName, isActive, groupCount, lastError, lastErrorAt, createdAt }] }`
+  (`groupCount` = số `chat_id` khác nhau trong `zalo_configs` có `bot_id` = bot; sắp xếp theo created_at).
+- `POST ?action=add { token }` → kiểm hình thức (`looksLikeZaloToken`), `getMe` bằng token đó (lỗi → 400 "Token không hợp lệ hoặc bot bị khoá"),
+  sinh secret webhook 32 byte hex, `rpc fn_zalo_bot_upsert` (thêm mới hoặc cập nhật token nếu cùng zalo_bot_id), `setWebhook { url: zaloWebhookUrl(SUPABASE_URL, id), secret_token }`.
+  setWebhook lỗi → vẫn lưu bot, ghi last_error, trả `{ bot, created, webhookOk: false }`; thành công `webhookOk: true`.
+- `PUT ?action=set-active { botId, isActive }` → bot.
+- `POST ?action=reset-webhook { botId }` → đọc secret (`getZaloBotCredentials`), setWebhook lại → `{ webhookOk }`.
+- `DELETE ?action=delete&botId&force=true|false` → còn nhóm liên kết và không force → 409 `{ groupCount }`; force → xoá `zalo_configs` của bot,
+  `deleteWebhook` (best effort), `rpc fn_zalo_bot_delete` → `{ ok: true }`.
+
+`class-zalo GET`: `config` thêm `bot: { id, displayName, accountName, isActive } | null` (null = bot đã bị xoá → cảnh báo "liên kết lại").
+
+### Ghi chú deploy nhiều bot (2026-12-07)
+- Test: Node 41 (logic bot/API/nhắc) + PGlite (Vault giả lập: upsert/đọc/xoá secret, /link lưu bot_id, chặn bot tắt, quyền); `npm test`, build;
+  headless modal Quản lý bot (Đã đầy, escape, token xoá sau khi thêm, không vào localStorage), nút ≥44px (Claude sửa CSS `!important` trong phạm vi modal).
+- Review chỉ đọc Gemini `gemini-4-hydrogen-medium --mode plan`: không phát hiện lỗi thật.
+- Cutover: migration → bot hiện tại vào Vault (secret webhook mới) + gán `bot_id` cho lớp đã liên kết → deploy 4 function → setWebhook `?bot=<id>` (webhook.ok).
+  Biến môi trường `ZALO_BOT_TOKEN` / `ZALO_WEBHOOK_SECRET` không còn được dùng (giữ lại, có thể xoá sau).

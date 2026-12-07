@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { requireAuth } from '../../shared/auth-middleware.ts'
 import { handleCors, jsonResponse, errorResponse } from '../../shared/response-helper.ts'
 import { sendZaloMessage, ZaloDeliveryError } from '../../shared/zalo.ts'
+import { getZaloBotCredentials } from '../../shared/zalo-bots.ts'
 import {
   generateLinkCode,
   isUuid,
@@ -12,7 +13,7 @@ import {
 } from './logic.ts'
 
 const CONFIG_SELECT =
-  'chat_title, is_enabled, remind_homework, remind_schedule, last_error, last_error_at, updated_at'
+  'chat_title, is_enabled, remind_homework, remind_schedule, last_error, last_error_at, updated_at, bot_id, zalo_bots(id, display_name, account_name, is_active)'
 
 const LINK_CODE_TTL_MS = 15 * 60 * 1000
 const MAX_CODE_INSERT_ATTEMPTS = 5
@@ -115,7 +116,14 @@ serve(async (req: Request) => {
         return errorResponse('Không thể tải cấu hình Zalo của lớp', 500)
       }
 
-      const botConfigured = Boolean(Deno.env.get('ZALO_BOT_TOKEN'))
+      // Có ít nhất 1 bot đang bật (bot quản lý trong bảng zalo_bots, token ở Vault).
+      const { count: activeBots, error: botErr } = await serviceRoleClient
+        .from('zalo_bots').select('id', { count: 'exact', head: true }).eq('is_active', true)
+      if (botErr) {
+        console.error('[class-zalo] GET bot count error:', botErr)
+        return errorResponse('Không thể tải cấu hình Zalo của lớp', 500)
+      }
+      const botConfigured = (activeBots || 0) > 0
       return jsonResponse({
         botConfigured,
         config: mapConfig(configRes.data as Record<string, unknown> | null),
@@ -180,7 +188,7 @@ serve(async (req: Request) => {
       // action === 'send-test'
       const { data: configRow, error: cfgErr } = await serviceRoleClient
         .from('zalo_configs')
-        .select('chat_id')
+        .select('chat_id, bot_id')
         .eq('class_id', classId)
         .maybeSingle()
 
@@ -192,11 +200,16 @@ serve(async (req: Request) => {
         return errorResponse('Lớp chưa liên kết nhóm Zalo', 404)
       }
 
+      const creds = configRow.bot_id ? await getZaloBotCredentials(serviceRoleClient, configRow.bot_id) : null
+      if (!creds || !creds.isActive) {
+        return errorResponse('Bot của nhóm đang tắt hoặc đã bị xoá — bật lại trong Quản lý bot Zalo hoặc /link lại', 409)
+      }
+
       const testText =
         `✅ Bot Zalo đã kết nối với lớp ${className}. Bot sẽ nhắc bài tập đến hạn và lịch học tại đây.`
 
       try {
-        await sendZaloMessage(configRow.chat_id, testText)
+        await sendZaloMessage(configRow.chat_id, testText, { token: creds.token })
       } catch (sendErr) {
         if (sendErr instanceof ZaloDeliveryError) {
           await serviceRoleClient

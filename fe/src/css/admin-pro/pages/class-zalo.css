@@ -9,6 +9,14 @@ html[data-admin-ui="pro"] .ap-schedule-card {
   min-width: 0;
 }
 
+html[data-admin-ui="pro"] .ap-zalo-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 html[data-admin-ui="pro"] .ap-zalo-card-title,
 html[data-admin-ui="pro"] .ap-schedule-card-title {
   display: flex;
@@ -184,12 +192,60 @@ html[data-admin-ui="pro"] .ap-zalo-group-head {
   background: var(--ap-surface2);
 }
 
+html[data-admin-ui="pro"] .ap-zalo-group-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
 html[data-admin-ui="pro"] .ap-zalo-group-name {
   font-size: 14px;
   font-weight: 800;
   color: var(--ap-ink);
   min-width: 0;
   word-break: break-word;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ap-muted);
+  min-width: 0;
+  word-break: break-word;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-label > span {
+  color: var(--ap-ink);
+  font-weight: 800;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-inactive {
+  color: var(--ap-warn);
+  font-weight: 800;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-choices {
+  margin: 6px 0 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-choice.is-available {
+  color: var(--ap-ink);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-choice.is-unavailable {
+  color: var(--ap-muted);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-choice-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ap-warn);
 }
 
 html[data-admin-ui="pro"] .ap-zalo-status-pill {
@@ -384,14 +440,166 @@ html[data-admin-ui="pro"] .ap-schedule-actions {
   gap: 8px;
 }
 
+/* Modal Quản lý bot Zalo */
+html[data-admin-ui="pro"] .ap-zalo-bots-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface2);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-add-label {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ap-ink);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-add-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-token-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  background: var(--ap-surface) !important;
+  color: var(--ap-ink) !important;
+  border: 2px solid var(--ap-line) !important;
+  border-radius: var(--ap-radius-sm) !important;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bots-list-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bots-empty {
+  padding: 14px;
+  border: 2px dashed var(--ap-line);
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface2);
+  color: var(--ap-muted);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface2);
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ap-ink);
+  word-break: break-word;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ap-muted);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-meta strong {
+  color: var(--ap-ink);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-badge.is-full {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--ap-warn-soft);
+  color: var(--ap-warn);
+  border: 1px solid var(--ap-warn);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bots-modal button {
+  min-height: 44px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-bots-modal .ap-btn-danger {
+  padding: 0 14px;
+  border: 2px solid var(--ap-danger);
+  border-radius: var(--ap-radius);
+  background: var(--ap-danger-soft);
+  color: var(--ap-danger);
+  font-weight: 800;
+  cursor: pointer;
+}
+
 @media (max-width: 480px) {
+  html[data-admin-ui="pro"] .ap-zalo-card-head > button,
   html[data-admin-ui="pro"] .ap-zalo-actions > button,
   html[data-admin-ui="pro"] .ap-zalo-code-actions > button,
-  html[data-admin-ui="pro"] .ap-schedule-actions > button {
+  html[data-admin-ui="pro"] .ap-schedule-actions > button,
+  html[data-admin-ui="pro"] .ap-zalo-bot-add-row > button,
+  html[data-admin-ui="pro"] .ap-zalo-bot-actions > button {
     width: 100%;
   }
 
   html[data-admin-ui="pro"] .ap-zalo-cmd-row > button {
     width: 100%;
   }
+}
+
+/* Vùng bấm ≥ 44px cho mọi nút trong modal Quản lý bot Zalo (kể cả nút Thêm/Đóng — thắng quy tắc .btn-primary chung). */
+html[data-admin-ui="pro"] #modal-container .ap-zalo-bots-modal button {
+  min-height: 44px !important;
 }

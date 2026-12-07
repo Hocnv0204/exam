@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '../../shared/supabase-client.ts'
 import { handleCors, jsonResponse, errorResponse } from '../../shared/response-helper.ts'
 import { fetchAllRows } from '../../shared/fetch-all-rows.ts'
 import { sendZaloMessage, constantTimeEqual, ZaloDeliveryError } from '../../shared/zalo.ts'
+import { getZaloBotCredentials, isUuid } from '../../shared/zalo-bots.ts'
 import { buildManualHomeworkReminders, buildScheduleText, homeworkWindow, nextScheduleOccurrence } from '../zalo-reminders/logic.ts'
 import {
   parseZaloCommand,
@@ -24,9 +25,9 @@ function getHeader(req: Request, name: string): string | null {
   return req.headers.get(name) ?? req.headers.get(name.toLowerCase()) ?? null
 }
 
-async function safeSendZalo(chatId: string, text: string): Promise<void> {
+async function safeSendZalo(chatId: string, text: string, token: string): Promise<void> {
   try {
-    await sendZaloMessage(chatId, text)
+    await sendZaloMessage(chatId, text, { token })
   } catch (err) {
     if (err instanceof ZaloDeliveryError) {
       console.error('[zalo-bot] send failed:', err.method, err.status, err.retryable ? 'retryable' : 'permanent')
@@ -41,6 +42,7 @@ async function sendMissedReportForClass(
   chatId: string,
   classId: string,
   className: string,
+  token: string,
 ): Promise<void> {
   const now = new Date()
   const fromIso = new Date(now.getTime() - SEVEN_DAYS_MS).toISOString()
@@ -58,13 +60,13 @@ async function sendMissedReportForClass(
 
   if (hwErr) {
     console.error('[zalo-bot] load homeworks failed:', hwErr.code || 'db_error')
-    await safeSendZalo(chatId, `❌ Không thể tải bài tập của lớp ${className}. Vui lòng thử lại sau.`)
+    await safeSendZalo(chatId, `❌ Không thể tải bài tập của lớp ${className}. Vui lòng thử lại sau.`, token)
     return
   }
 
   const hwList = (hws || []) as ReportHomework[]
   if (hwList.length === 0) {
-    await safeSendZalo(chatId, buildMissedReportText(className, [], [], [], now))
+    await safeSendZalo(chatId, buildMissedReportText(className, [], [], [], now), token)
     return
   }
 
@@ -92,7 +94,7 @@ async function sendMissedReportForClass(
   }
 
   const report = buildMissedReportText(className, hwList, students, submissions, now)
-  await safeSendZalo(chatId, report)
+  await safeSendZalo(chatId, report, token)
 }
 
 serve(async (req: Request) => {
@@ -103,15 +105,32 @@ serve(async (req: Request) => {
     return errorResponse('Method not allowed', 405)
   }
 
-  const webhookSecret = Deno.env.get('ZALO_WEBHOOK_SECRET')?.trim() || ''
-  if (!webhookSecret) {
-    return errorResponse('Webhook secret not configured', 503)
+  // Mỗi bot có webhook riêng: …/zalo-bot?bot=<id>; secret webhook riêng lưu trong Vault.
+  const botId = new URL(req.url).searchParams.get('bot') || ''
+  if (!isUuid(botId)) {
+    return errorResponse('Unknown bot', 404)
+  }
+  const svc = createServiceRoleClient()
+  let creds
+  try {
+    creds = await getZaloBotCredentials(svc, botId)
+  } catch {
+    return errorResponse('Bot lookup failed', 500)
+  }
+  if (!creds) {
+    return errorResponse('Unknown bot', 404)
   }
 
   const headerSecret = getHeader(req, 'X-Bot-Api-Secret-Token')
-  if (!headerSecret || !constantTimeEqual(headerSecret, webhookSecret)) {
+  if (!headerSecret || !constantTimeEqual(headerSecret, creds.webhookSecret)) {
     return errorResponse('Unauthorized', 401)
   }
+  // Bot đã tắt: nhận nhưng không phản hồi.
+  if (!creds.isActive) {
+    return jsonResponse({ ok: true })
+  }
+  const token = creds.token
+  const send = (chatId: string, text: string) => safeSendZalo(chatId, text, token)
 
   let body: unknown
   try {
@@ -132,15 +151,14 @@ serve(async (req: Request) => {
 
   try {
     if (command.name === 'start' || command.name === 'help') {
-      await safeSendZalo(update.chatId, buildHelpText())
+      await send(update.chatId, buildHelpText())
       return jsonResponse({ ok: true })
     }
 
-    const svc = createServiceRoleClient()
 
     if (command.name === 'link') {
       if (!command.code) {
-        await safeSendZalo(update.chatId, formatLinkResultMessage('INVALID'))
+        await send(update.chatId, formatLinkResultMessage('INVALID'))
         return jsonResponse({ ok: true })
       }
       const { data, error } = await svc.rpc('fn_zalo_link_class', {
@@ -149,16 +167,17 @@ serve(async (req: Request) => {
         p_chat_title: update.chatTitle,
         p_admin_zalo_user_id: update.fromId,
         p_admin_zalo_name: update.fromName,
+        p_bot_id: botId,
       })
       if (error) {
         console.error('[zalo-bot] fn_zalo_link_class failed:', error.code || 'rpc_error')
-        await safeSendZalo(update.chatId, '❌ Không thể liên kết lớp lúc này. Vui lòng thử lại sau.')
+        await send(update.chatId, '❌ Không thể liên kết lớp lúc này. Vui lòng thử lại sau.')
         return jsonResponse({ ok: true })
       }
       const row = (Array.isArray(data) ? data[0] : data) as
         | { status?: string; class_id?: string; class_name?: string }
         | null
-      await safeSendZalo(update.chatId, formatLinkResultMessage(row?.status, row?.class_name))
+      await send(update.chatId, formatLinkResultMessage(row?.status, row?.class_name))
       return jsonResponse({ ok: true })
     }
 
@@ -167,15 +186,16 @@ serve(async (req: Request) => {
         .from('zalo_configs')
         .select('class_id, is_enabled, admin_zalo_name, admin_zalo_user_id, classes(name)')
         .eq('chat_id', update.chatId)
+        .eq('bot_id', botId)
 
       if (error) {
         console.error('[zalo-bot] kiemtra query failed:', error.code || 'db_error')
-        await safeSendZalo(update.chatId, '❌ Không thể kiểm tra liên kết lúc này. Vui lòng thử lại sau.')
+        await send(update.chatId, '❌ Không thể kiểm tra liên kết lúc này. Vui lòng thử lại sau.')
         return jsonResponse({ ok: true })
       }
 
       if (!rows || rows.length === 0) {
-        await safeSendZalo(
+        await send(
           update.chatId,
           buildUnlinkedGuideText('🔍 KIỂM TRA LIÊN KẾT\nTrạng thái: ❌ Nhóm này chưa liên kết với lớp nào.'),
         )
@@ -185,7 +205,7 @@ serve(async (req: Request) => {
       const lines = (rows as Array<{ class_id: string; is_enabled: boolean; admin_zalo_name: string | null; admin_zalo_user_id: string | null; classes: { name: string } | null }>).map(
         (r) => `• ${r.classes?.name || r.class_id} — ${r.is_enabled ? '✅ đang bật' : '⏸ đang tắt'} — quản lý: ${r.admin_zalo_user_id ? (r.admin_zalo_name || 'đã có') : 'chưa có (gõ /link lại)'}`,
       )
-      await safeSendZalo(
+      await send(
         update.chatId,
         `🔍 KIỂM TRA LIÊN KẾT\nNhóm này đang liên kết với ${rows.length} lớp:\n${lines.join('\n')}`,
       )
@@ -197,16 +217,17 @@ serve(async (req: Request) => {
         .from('zalo_configs')
         .select('class_id, classes(id, name)')
         .eq('chat_id', update.chatId)
+        .eq('bot_id', botId)
         .eq('is_enabled', true)
 
       if (error) {
         console.error('[zalo-bot] chuabai lookup failed:', error.code || 'db_error')
-        await safeSendZalo(update.chatId, '❌ Không thể tải thông tin lớp lúc này. Vui lòng thử lại sau.')
+        await send(update.chatId, '❌ Không thể tải thông tin lớp lúc này. Vui lòng thử lại sau.')
         return jsonResponse({ ok: true })
       }
 
       if (!cfgs || cfgs.length === 0) {
-        await safeSendZalo(
+        await send(
           update.chatId,
           buildUnlinkedGuideText('⚠️ Nhóm này chưa liên kết với lớp học nào (hoặc đang tắt thông báo).'),
         )
@@ -214,7 +235,7 @@ serve(async (req: Request) => {
       }
 
       for (const cfg of cfgs as Array<{ class_id: string; classes: { id?: string; name?: string } | null }>) {
-        await sendMissedReportForClass(svc, update.chatId, cfg.class_id, cfg.classes?.name || 'Lớp học')
+        await sendMissedReportForClass(svc, update.chatId, cfg.class_id, cfg.classes?.name || 'Lớp học', token)
       }
       return jsonResponse({ ok: true })
     }
@@ -224,20 +245,21 @@ serve(async (req: Request) => {
         .from('zalo_configs')
         .select('class_id, admin_zalo_user_id, classes(name)')
         .eq('chat_id', update.chatId)
+        .eq('bot_id', botId)
       if (error) {
         console.error('[zalo-bot] admin lookup failed:', error.code || 'db_error')
-        await safeSendZalo(update.chatId, '❌ Không thể kiểm tra liên kết lúc này. Vui lòng thử lại sau.')
+        await send(update.chatId, '❌ Không thể kiểm tra liên kết lúc này. Vui lòng thử lại sau.')
         return jsonResponse({ ok: true })
       }
       const linked = (cfgRows || []) as Array<{ class_id: string; admin_zalo_user_id: string | null; classes: { name?: string } | null }>
       if (linked.length === 0) {
-        await safeSendZalo(update.chatId, buildUnlinkedGuideText('ℹ️ Nhóm này hiện chưa liên kết với lớp học nào.'))
+        await send(update.chatId, buildUnlinkedGuideText('ℹ️ Nhóm này hiện chưa liên kết với lớp học nào.'))
         return jsonResponse({ ok: true })
       }
       // Chỉ thao tác trên lớp mà người gửi là người quản lý (đã gõ /link).
       const mine = linked.filter((c) => isGroupAdmin(c, update.fromId))
       if (mine.length === 0) {
-        await safeSendZalo(update.chatId, buildNotAdminText(linked.some((c) => Boolean(c.admin_zalo_user_id))))
+        await send(update.chatId, buildNotAdminText(linked.some((c) => Boolean(c.admin_zalo_user_id))))
         return jsonResponse({ ok: true })
       }
       const classIds = mine.map((c) => c.class_id)
@@ -247,15 +269,16 @@ serve(async (req: Request) => {
           .from('zalo_configs')
           .delete()
           .eq('chat_id', update.chatId)
+        .eq('bot_id', botId)
           .in('class_id', classIds)
           .eq('admin_zalo_user_id', update.fromId!)
           .select('class_id')
         if (delErr) {
           console.error('[zalo-bot] huy delete failed:', delErr.code || 'db_error')
-          await safeSendZalo(update.chatId, '❌ Không thể huỷ liên kết lúc này. Vui lòng thử lại sau.')
+          await send(update.chatId, '❌ Không thể huỷ liên kết lúc này. Vui lòng thử lại sau.')
           return jsonResponse({ ok: true })
         }
-        await safeSendZalo(update.chatId, `✅ Đã huỷ liên kết nhóm Zalo với ${(deleted || []).length} lớp học.`)
+        await send(update.chatId, `✅ Đã huỷ liên kết nhóm Zalo với ${(deleted || []).length} lớp học.`)
         return jsonResponse({ ok: true })
       }
 
@@ -299,12 +322,12 @@ serve(async (req: Request) => {
             appBaseUrl: Deno.env.get('APP_PUBLIC_URL') || undefined,
           })
           for (const text of texts) {
-            await safeSendZalo(update.chatId, text)
+            await send(update.chatId, text)
             sent++
           }
         }
         if (sent === 0) {
-          await safeSendZalo(update.chatId, '✅ Không có bài nào hạn trong hôm nay, ngày mai, ngày kia mà còn bạn chưa làm.')
+          await send(update.chatId, '✅ Không có bài nào hạn trong hôm nay, ngày mai, ngày kia mà còn bạn chưa làm.')
         }
         return jsonResponse({ ok: true })
       }
@@ -317,11 +340,11 @@ serve(async (req: Request) => {
       for (const cfg of mine) {
         const next = nextScheduleOccurrence(slots, cfg.class_id, now)
         if (!next) continue
-        await safeSendZalo(update.chatId, buildScheduleText(cfg.classes?.name || 'Lớp học', next.slot, next.date, next.minutesUntil))
+        await send(update.chatId, buildScheduleText(cfg.classes?.name || 'Lớp học', next.slot, next.date, next.minutesUntil))
         sentSchedule++
       }
       if (sentSchedule === 0) {
-        await safeSendZalo(update.chatId, 'ℹ️ Lớp chưa có lịch học hằng tuần. Admin nhập ở Cài đặt lớp → Lịch học hằng tuần.')
+        await send(update.chatId, 'ℹ️ Lớp chưa có lịch học hằng tuần. Admin nhập ở Cài đặt lớp → Lịch học hằng tuần.')
       }
       return jsonResponse({ ok: true })
     }

@@ -46,6 +46,14 @@ const {
   bindZaloSettings,
   MAX_SCHEDULE_SLOTS
 } = await import('../src/js/views/class-zalo-settings.js')
+const {
+  DEFAULT_ZALO_BOT_MAX_GROUPS,
+  getZaloBotDisplayName,
+  isZaloBotFull,
+  renderZaloBotsModalShellHTML,
+  renderBotsListHTML,
+  openZaloBotsModal
+} = await import('../src/js/views/zalo-bots-modal.js')
 const { api } = await import('../src/js/api.js')
 
 const scriptDir = dirname(fileURLToPath(import.meta.url))
@@ -133,6 +141,8 @@ test('renderZaloCards tạo đúng khung 2 thẻ cho cả Pro và Classic', () =
 
   for (const html of [proHtml, classicHtml]) {
     assert.match(html, /id="zalo-config-card"/)
+    assert.match(html, /id="btn-zalo-manage-bots"/)
+    assert.match(html, /Quản lý bot Zalo/)
     assert.match(html, /id="zalo-config-body"/)
     assert.match(html, /id="class-schedule-card"/)
     assert.match(html, /id="class-schedule-body"/)
@@ -158,23 +168,38 @@ test('renderZaloCardBodyHTML hiển thị đúng các trạng thái và escape X
       loading: false,
       botConfigured: true,
       config: null,
+      botsMaxGroups: 3,
+      bots: [
+        { id: 'b1', displayName: 'Bot Exam Edu', accountName: 'bot1', groupCount: 3, isActive: true },
+        { id: 'b2', displayName: 'Bot Exam Edu 2 <script>', accountName: 'bot2', groupCount: 0, isActive: true }
+      ],
       pendingCode: { code: 'AB23CD', expiresAt: new Date(now + 120_000).toISOString() }
     },
     { isPro: true, nowMs: now }
   )
-  assert.match(unlinked, /Bot Exam Edu/)
+  assert.match(unlinked, /Bot Exam Edu<\/strong> — 3\/3 nhóm \(đã đầy\)/)
+  assert.match(unlinked, /Bot Exam Edu 2 &lt;script&gt;<\/strong> — 0\/3 nhóm/)
+  assert.doesNotMatch(unlinked, /<script>/)
   assert.match(unlinked, /id="btn-zalo-create-code"/)
   assert.match(unlinked, /\/link AB23CD/)
   assert.match(unlinked, /02:00/)
   assert.match(unlinked, /id="btn-zalo-copy-cmd"/)
   assert.match(unlinked, /id="btn-zalo-check-linked"/)
 
+  const unlinkedFallback = renderZaloCardBodyHTML(
+    { loading: false, botConfigured: true, config: null, bots: null, botsError: true },
+    { isPro: false, nowMs: now }
+  )
+  assert.match(unlinkedFallback, /Quản lý bot Zalo/)
+  assert.match(unlinkedFallback, /id="btn-zalo-create-code"/)
+
   const linkedConfig = {
     chatTitle: 'Lớp 12A <script>alert(1)</script>',
     isEnabled: true,
     remindHomework: true,
     remindSchedule: true,
-    lastError: '403 <svg onload=alert(1)>'
+    lastError: '403 <svg onload=alert(1)>',
+    bot: { id: 'b1', displayName: 'Bot <img src=x>', accountName: 'acc1', isActive: true }
   }
   for (const isPro of [true, false]) {
     const linked = renderZaloCardBodyHTML(
@@ -187,7 +212,10 @@ test('renderZaloCardBodyHTML hiển thị đúng các trạng thái và escape X
     )
     assert.doesNotMatch(linked, /<script>/)
     assert.doesNotMatch(linked, /<svg onload=/)
+    assert.doesNotMatch(linked, /<img src=/)
     assert.match(linked, /Lớp 12A &lt;script&gt;alert\(1\)&lt;\/script&gt;/)
+    assert.match(linked, /Bot:.*?Bot &lt;img src=x&gt;/)
+    assert.doesNotMatch(linked, /Bot của nhóm đã bị xoá/)
     assert.match(linked, /403 &lt;svg onload=alert\(1\)&gt;/)
     assert.match(linked, /data-zalo-setting="isEnabled"/)
     assert.match(linked, /data-zalo-setting="remindHomework"/)
@@ -198,6 +226,16 @@ test('renderZaloCardBodyHTML hiển thị đúng các trạng thái và escape X
     assert.match(linked, /id="btn-zalo-send-test"/)
     assert.match(linked, /id="btn-zalo-relink"/)
     assert.match(linked, /id="btn-zalo-unlink"/)
+
+    const deletedBotHtml = renderZaloCardBodyHTML(
+      {
+        loading: false,
+        botConfigured: true,
+        config: { ...linkedConfig, bot: null }
+      },
+      { isPro }
+    )
+    assert.match(deletedBotHtml, /Bot của nhóm đã bị xoá — tạo mã và \/link lại bằng bot khác/)
   }
 })
 
@@ -241,6 +279,10 @@ test('class-zalo.css scope mọi rule dưới html[data-admin-ui="pro"] và khô
   assert.match(
     zaloCss,
     /html\[data-admin-ui="pro"\]\s+#zalo-config-card\s+button[\s\S]*?html\[data-admin-ui="pro"\]\s+#class-schedule-card\s+button[\s\S]*?min-height:\s*44px/
+  )
+  assert.match(
+    zaloCss,
+    /html\[data-admin-ui="pro"\]\s+\.ap-zalo-bots-modal\s+button\s*\{[\s\S]*?min-height:\s*44px/
   )
 })
 
@@ -397,6 +439,7 @@ function buildScheduleDomHarness() {
 test('Hồi quy LỖI 1: thêm/xoá buổi giữ giá trị, lỗi dữ liệu không gọi API, lưu hợp lệ gọi 1 lần chống double-click', async () => {
   const prevDoc = globalThis.document
   const prevGetClassZalo = api.getClassZalo
+  const prevGetZaloBots = api.getZaloBots
   const prevSetClassSchedule = api.setClassSchedule
 
   const harness = buildScheduleDomHarness()
@@ -404,6 +447,7 @@ test('Hồi quy LỖI 1: thêm/xoá buổi giữ giá trị, lỗi dữ liệu k
   let resolveSave
 
   api.getClassZalo = async () => ({ botConfigured: true, config: null, pendingCode: null, schedule: [] })
+  api.getZaloBots = async () => { throw new Error('Lỗi tải bots tạm thời') }
   api.setClassSchedule = (classId, slots) => {
     savedPayloads.push({ classId, slots })
     return new Promise(resolve => { resolveSave = resolve })
@@ -499,6 +543,311 @@ test('Hồi quy LỖI 1: thêm/xoá buổi giữ giá trị, lỗi dữ liệu k
   } finally {
     globalThis.document = prevDoc
     api.getClassZalo = prevGetClassZalo
+    api.getZaloBots = prevGetZaloBots
     api.setClassSchedule = prevSetClassSchedule
+  }
+})
+
+test('zalo-bots-modal: hàm thuần renderZaloBotsModalShellHTML & renderBotsListHTML escape XSS, nhãn Đã đầy và trạng thái', () => {
+  assert.equal(getZaloBotDisplayName({ displayName: '  Bot 1  ', accountName: 'acc1' }), 'Bot 1')
+  assert.equal(getZaloBotDisplayName({ displayName: '', accountName: 'acc_only' }), 'acc_only')
+  assert.equal(getZaloBotDisplayName({}), 'Bot')
+
+  assert.equal(isZaloBotFull({ groupCount: 3 }, 3), true)
+  assert.equal(isZaloBotFull({ groupCount: 4 }, 3), true)
+  assert.equal(isZaloBotFull({ groupCount: 2 }, 3), false)
+  assert.equal(DEFAULT_ZALO_BOT_MAX_GROUPS, 3)
+
+  for (const isPro of [true, false]) {
+    const shell = renderZaloBotsModalShellHTML({ isPro })
+    assert.match(shell, /Tạo bot ở Zalo Bot Platform, dán token vào đây\. Mỗi bot vào tối đa 3 nhóm\./)
+    assert.match(shell, /id="zalo-bot-token-input"/)
+    assert.match(shell, /type="password"/)
+    assert.match(shell, /autocomplete="off"/)
+    assert.match(shell, /id="btn-zalo-bot-add"/)
+
+    const loadingHtml = renderBotsListHTML({ loading: true }, { isPro })
+    assert.match(loadingHtml, /Đang tải danh sách bot Zalo/)
+
+    const errorHtml = renderBotsListHTML({ loading: false, error: '<img src=x onerror=alert(1)>' }, { isPro })
+    assert.match(errorHtml, /id="btn-zalo-bots-retry"/)
+    assert.doesNotMatch(errorHtml, /<img src=/)
+    assert.match(errorHtml, /&lt;img src=x onerror=alert\(1\)&gt;/)
+
+    const emptyHtml = renderBotsListHTML({ loading: false, bots: [] }, { isPro })
+    assert.match(emptyHtml, /Chưa có bot Zalo nào/)
+
+    const listHtml = renderBotsListHTML(
+      {
+        loading: false,
+        maxGroups: 3,
+        busyBotIds: new Set(['b2']),
+        bots: [
+          {
+            id: 'b1',
+            displayName: 'Bot <script>xss</script>',
+            accountName: 'acc_<svg>',
+            groupCount: 3,
+            isActive: true,
+            lastError: 'Webhook lỗi "401"',
+            token: 'SECRET_SHOULD_NEVER_RENDER'
+          },
+          {
+            id: 'b2',
+            displayName: '',
+            accountName: 'bot_du_phong',
+            groupCount: 1,
+            isActive: false,
+            lastError: null
+          }
+        ]
+      },
+      { isPro }
+    )
+    assert.doesNotMatch(listHtml, /<script>/)
+    assert.doesNotMatch(listHtml, /<svg>/)
+    assert.doesNotMatch(listHtml, /SECRET_SHOULD_NEVER_RENDER/)
+    assert.match(listHtml, /Bot &lt;script&gt;xss&lt;\/script&gt;/)
+    assert.match(listHtml, /acc_&lt;svg&gt;/)
+    assert.match(listHtml, /3\/3 nhóm/)
+    assert.match(listHtml, /Đã đầy/)
+    assert.match(listHtml, /Webhook lỗi &quot;401&quot;/)
+    assert.match(listHtml, /1\/3 nhóm/)
+    assert.match(listHtml, /bot_du_phong/)
+    assert.match(listHtml, /Đang bật/)
+    assert.match(listHtml, /Đã tắt/)
+    assert.match(listHtml, /Đăng ký lại webhook/)
+    assert.match(listHtml, /btn-zalo-bot-toggle[^>]*data-bot-id="b2"[^>]*disabled/)
+  }
+})
+
+test('bindZaloSettings: lỗi api.getZaloBots không làm hỏng thẻ và nút Quản lý bot Zalo mở modal', async () => {
+  const prevDoc = globalThis.document
+  const prevGetClassZalo = api.getClassZalo
+  const prevGetZaloBots = api.getZaloBots
+
+  let manageClickHandler = null
+  const zaloCard = {
+    classList: { contains: cls => cls === 'ap-tab-card' },
+    querySelector: sel => (sel === '#btn-zalo-manage-bots' ? { set onclick(fn) { manageClickHandler = fn }, get onclick() { return manageClickHandler } } : null)
+  }
+  const zaloBody = {
+    innerHTML: '',
+    querySelector: () => null,
+    querySelectorAll: () => []
+  }
+  const scheduleCard = { classList: { contains: cls => cls === 'ap-tab-card' } }
+  const scheduleBody = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] }
+
+  globalThis.document = {
+    ...prevDoc,
+    getElementById(id) {
+      if (id === 'zalo-config-card') return zaloCard
+      if (id === 'zalo-config-body') return zaloBody
+      if (id === 'class-schedule-card') return scheduleCard
+      if (id === 'class-schedule-body') return scheduleBody
+      return null
+    }
+  }
+
+  api.getClassZalo = async () => ({
+    botConfigured: true,
+    config: null,
+    pendingCode: null,
+    schedule: []
+  })
+  api.getZaloBots = async () => {
+    throw new Error('500 Zalo bots unavailable')
+  }
+
+  try {
+    bindZaloSettings('cls-bots-err')
+    await new Promise(r => setImmediate(r))
+    await new Promise(r => setImmediate(r))
+
+    assert.match(zaloBody.innerHTML, /Chưa liên kết nhóm Zalo/)
+    assert.match(zaloBody.innerHTML, /id="btn-zalo-create-code"/)
+    assert.doesNotMatch(zaloBody.innerHTML, /Không tải được cấu hình Bot Zalo/)
+    assert.equal(typeof manageClickHandler, 'function')
+  } finally {
+    globalThis.document = prevDoc
+    api.getClassZalo = prevGetClassZalo
+    api.getZaloBots = prevGetZaloBots
+  }
+})
+
+test('openZaloBotsModal: thêm bot xoá input & không lưu token, xoá bot 409 hỏi force=true', async () => {
+  const prevDoc = globalThis.document
+  const prevGetZaloBots = api.getZaloBots
+  const prevAddZaloBot = api.addZaloBot
+  const prevDeleteZaloBot = api.deleteZaloBot
+
+  const toasts = []
+  const deleteCalls = []
+  let changeCount = 0
+
+  const makeEl = (id = '') => ({
+    id,
+    dataset: {},
+    style: {},
+    value: '',
+    disabled: false,
+    _html: '',
+    children: [],
+    classList: { add: () => {}, remove: () => {}, contains: () => false },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    append: (...nodes) => nodes.forEach(n => makeContainerEl._children?.push(n)),
+    appendChild: () => {},
+    focus: () => {},
+    select: () => {},
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    set innerHTML(v) { this._html = v },
+    get innerHTML() { return this._html }
+  })
+
+  const modalContainer = makeEl('modal-container')
+  const dialogRoot = makeEl('m-dialog-root')
+  const toastContainer = {
+    children: [],
+    appendChild(el) {
+      el.isConnected = true
+      this.children.push(el)
+      toasts.push(el._toastText || el.textContent || '')
+      return el
+    }
+  }
+  const tokenInput = makeEl('zalo-bot-token-input')
+  const addBtn = makeEl('btn-zalo-bot-add')
+  const addForm = { onsubmit: null }
+  let deleteButtons = []
+  const listContainer = {
+    _html: '',
+    set innerHTML(html) {
+      this._html = html
+      const ids = [...html.matchAll(/class="[^"]*\bbtn-zalo-bot-delete\b[^"]*"[^>]*data-bot-id="([^"]+)"/g)].map(m => m[1])
+      deleteButtons = ids.map(botId => ({
+        dataset: { botId },
+        getAttribute: attr => (attr === 'data-bot-id' ? botId : null),
+        onclick: null
+      }))
+    },
+    get innerHTML() { return this._html },
+    querySelector: () => null,
+    querySelectorAll: sel => (sel === '.btn-zalo-bot-delete' ? deleteButtons : [])
+  }
+  const makeContainerEl = modalContainer
+
+  // Hook dialogRoot so mochiConfirm tự động bấm Đồng ý
+  let dialogResolveQueue = []
+  Object.defineProperty(dialogRoot, 'innerHTML', {
+    get() { return this._html || '' },
+    set(v) {
+      this._html = v
+      if (v) {
+        const msgMatch = v.match(/class="m-dialog-message"[^>]*>([\s\S]*?)<\/p>/)
+        if (msgMatch) dialogResolveQueue.push(msgMatch[1])
+      }
+    }
+  })
+  const okBtnStub = {
+    _listeners: [],
+    addEventListener(ev, fn) { if (ev === 'click') this._listeners.push(fn) },
+    focus() {},
+    click() { this._listeners.forEach(fn => fn()) }
+  }
+  dialogRoot.querySelector = sel => {
+    if (sel === '[data-m-dialog-ok]') return okBtnStub
+    if (sel === '[data-m-dialog-backdrop]') return { addEventListener: () => {} }
+    if (sel === '.m-dialog') return { querySelectorAll: () => [] }
+    return null
+  }
+
+  globalThis.document = {
+    ...prevDoc,
+    body: {
+      classList: { add: () => {}, remove: () => {} },
+      appendChild: () => {}
+    },
+    createElement(tag) {
+      const el = makeEl()
+      el.remove = () => {}
+      el.append = (...nodes) => {
+        el._toastText = nodes.map(n => n.textContent || '').join('')
+      }
+      return el
+    },
+    getElementById(id) {
+      if (id === 'modal-container') return modalContainer
+      if (id === 'm-dialog-root') return dialogRoot
+      if (id === 'toast-container') return toastContainer
+      if (id === 'zalo-bots-list-container') return listContainer
+      if (id === 'zalo-bot-add-form') return addForm
+      if (id === 'zalo-bot-token-input') return tokenInput
+      if (id === 'btn-zalo-bot-add') return addBtn
+      return null
+    }
+  }
+
+  storage.clear()
+  api.getZaloBots = async () => ({
+    maxGroups: 3,
+    bots: [{ id: 'bot-1', displayName: 'Bot Chính', accountName: 'main', groupCount: 2, isActive: true }]
+  })
+  api.addZaloBot = async token => {
+    assert.equal(token, '123456:secret_token_value')
+    return { bot: { id: 'bot-2', displayName: 'Bot Mới' }, created: true, webhookOk: false }
+  }
+  api.deleteZaloBot = async (botId, force) => {
+    deleteCalls.push({ botId, force })
+    if (!force) {
+      const err = new Error('Bot đang dùng cho 2 nhóm')
+      err.status = 409
+      err.groupCount = 2
+      throw err
+    }
+    return { ok: true }
+  }
+
+  try {
+    openZaloBotsModal({ onChange: () => { changeCount++ } })
+    await new Promise(r => setImmediate(r))
+    await new Promise(r => setImmediate(r))
+
+    assert.match(listContainer.innerHTML, /Bot Chính/)
+    assert.equal(deleteButtons.length, 1)
+
+    // 1. Test thêm bot: xoá ô nhập, cảnh báo webhookOk=false, không lưu token vào storage
+    tokenInput.value = '  123456:secret_token_value  '
+    await addForm.onsubmit({ preventDefault: () => {} })
+    await new Promise(r => setImmediate(r))
+
+    assert.equal(tokenInput.value, '')
+    assert.equal(storage.size, 0)
+    assert.equal(changeCount, 1)
+    assert.ok(toasts.some(t => t.includes('Đã thêm bot Bot Mới') && t.includes('Chưa đăng ký được webhook')))
+
+    // 2. Test xoá bot trả 409 -> hỏi tiếp rồi gọi deleteZaloBot(id, true)
+    const delPromise = deleteButtons[0].onclick()
+    await new Promise(r => setImmediate(r))
+    okBtnStub.click()
+    await new Promise(r => setImmediate(r))
+    await new Promise(r => setImmediate(r))
+    okBtnStub.click()
+    await delPromise
+
+    assert.deepEqual(deleteCalls, [
+      { botId: 'bot-1', force: false },
+      { botId: 'bot-1', force: true }
+    ])
+    assert.ok(dialogResolveQueue.some(m => m.includes('Bot đang dùng cho 2 nhóm — huỷ liên kết các nhóm và xoá?')))
+    assert.equal(changeCount, 2)
+  } finally {
+    globalThis.document = prevDoc
+    api.getZaloBots = prevGetZaloBots
+    api.addZaloBot = prevAddZaloBot
+    api.deleteZaloBot = prevDeleteZaloBot
+    storage.clear()
   }
 })

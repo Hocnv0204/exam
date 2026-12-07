@@ -175,6 +175,7 @@ test('mapConfig maps fields to camelCase without exposing chat_id', () => {
     lastError: 'Zalo 403',
     lastErrorAt: '2026-12-07T10:00:00Z',
     updatedAt: '2026-12-07T10:05:00Z',
+    bot: null,
   })
   assert.equal('chat_id' in dto, false)
   assert.equal('chatId' in dto, false)
@@ -214,4 +215,14 @@ test('mapSlot slices HH:MM from Postgres TIME strings', () => {
       note: null,
     },
   )
+})
+
+test('mapConfig.bot: chỉ id/tên/trạng thái, không lộ secret; bot bị xoá → null', async () => {
+  const { mapConfig, mapConfigBot } = await import('../functions/class-zalo/logic.ts')
+  const bot = mapConfigBot({ id: 'b1', display_name: 'Bot 2', account_name: 'bot.x', is_active: true, token_secret_id: 's', webhook_secret_id: 'w' })
+  assert.deepEqual(bot, { id: 'b1', displayName: 'Bot 2', accountName: 'bot.x', isActive: true })
+  assert.deepEqual(mapConfigBot([{ id: 'b2', display_name: null, account_name: null, is_active: false }]), { id: 'b2', displayName: null, accountName: null, isActive: false })
+  assert.equal(mapConfigBot(null), null)
+  assert.equal(mapConfig({ is_enabled: true, zalo_bots: null }).bot, null)
+  assert.ok(!JSON.stringify(mapConfig({ is_enabled: true, chat_id: 'g', zalo_bots: { id: 'b', token_secret_id: 's' } })).includes('secret'))
 })

@@ -5,6 +5,7 @@ import { createServiceRoleClient } from '../../shared/supabase-client.ts'
 import { jsonResponse, errorResponse } from '../../shared/response-helper.ts'
 import { fetchAllRows } from '../../shared/fetch-all-rows.ts'
 import { constantTimeEqual, sendZaloMessage, ZaloDeliveryError } from '../../shared/zalo.ts'
+import { getZaloBotCredentials } from '../../shared/zalo-bots.ts'
 import { homeworkWindow, planReminders, sentKey, type ZaloConfig, type PlannedReminder } from './logic.ts'
 
 const LOG_KEEP_DAYS = 30
@@ -15,18 +16,34 @@ serve(async (req: Request) => {
   if (!expected) return errorResponse('Cron secret not configured', 503)
   const provided = req.headers.get('x-cron-secret') || ''
   if (!constantTimeEqual(provided, expected)) return errorResponse('Unauthorized', 401)
-  if (!Deno.env.get('ZALO_BOT_TOKEN')) return errorResponse('Zalo bot not configured', 503)
 
   const svc = createServiceRoleClient()
   const now = new Date()
   try {
     const { data: cfgRows, error: cfgErr } = await svc
       .from('zalo_configs')
-      .select('class_id, chat_id, is_enabled, remind_homework, remind_schedule, classes!inner(name, is_archived)')
+      .select('class_id, chat_id, bot_id, is_enabled, remind_homework, remind_schedule, classes!inner(name, is_archived)')
       .eq('is_enabled', true)
     if (cfgErr) throw new Error('config lookup')
-    const configs: ZaloConfig[] = ((cfgRows || []) as any[])
-      .filter((r) => r.classes && r.classes.is_archived !== true)
+    // Token theo bot của từng lớp (Vault). Lớp mất bot / bot tắt → bỏ qua và báo lỗi ở thẻ lớp.
+    const tokenByClass = new Map<string, string>()
+    const credsByBot = new Map<string, Awaited<ReturnType<typeof getZaloBotCredentials>>>()
+    const usable: any[] = []
+    for (const r of ((cfgRows || []) as any[]).filter((row) => row.classes && row.classes.is_archived !== true)) {
+      if (!r.bot_id) {
+        await markConfigError(svc, r.class_id, 'Bot của nhóm đã bị xoá — tạo mã và /link lại bằng bot khác')
+        continue
+      }
+      if (!credsByBot.has(r.bot_id)) credsByBot.set(r.bot_id, await getZaloBotCredentials(svc, r.bot_id))
+      const creds = credsByBot.get(r.bot_id)
+      if (!creds || !creds.isActive) {
+        await markConfigError(svc, r.class_id, 'Bot của nhóm đang tắt hoặc không còn — bật lại trong Quản lý bot Zalo')
+        continue
+      }
+      tokenByClass.set(r.class_id, creds.token)
+      usable.push(r)
+    }
+    const configs: ZaloConfig[] = usable
       .map((r) => ({
         class_id: r.class_id, chat_id: String(r.chat_id), class_name: r.classes.name || 'Lớp học',
         is_enabled: r.is_enabled === true, remind_homework: r.remind_homework === true,
@@ -86,7 +103,7 @@ serve(async (req: Request) => {
 
     let sent = 0, skipped = 0, errors = 0
     for (const item of planned) {
-      const outcome = await deliver(svc, item)
+      const outcome = await deliver(svc, item, tokenByClass.get(item.classId) || '')
       if (outcome === 'sent') sent++
       else if (outcome === 'skipped') skipped++
       else errors++
@@ -102,7 +119,13 @@ serve(async (req: Request) => {
   }
 })
 
-async function deliver(svc: ReturnType<typeof createServiceRoleClient>, item: PlannedReminder): Promise<'sent' | 'skipped' | 'error'> {
+async function markConfigError(svc: ReturnType<typeof createServiceRoleClient>, classId: string, message: string) {
+  await svc.from('zalo_configs').update({ last_error: message.slice(0, 300), last_error_at: new Date().toISOString() })
+    .eq('class_id', classId)
+}
+
+async function deliver(svc: ReturnType<typeof createServiceRoleClient>, item: PlannedReminder, token: string): Promise<'sent' | 'skipped' | 'error'> {
+  if (!token) return 'error'
   // Claim trước khi gửi: lần chạy song song/lặp lại sẽ không gửi trùng.
   const { data: claimed, error: claimErr } = await svc
     .from('zalo_reminder_log')
@@ -113,7 +136,7 @@ async function deliver(svc: ReturnType<typeof createServiceRoleClient>, item: Pl
   const claimId = (claimed[0] as { id: string }).id
 
   try {
-    await sendZaloMessage(item.chatId, item.text)
+    await sendZaloMessage(item.chatId, item.text, { token })
   } catch (e) {
     const retryable = e instanceof ZaloDeliveryError ? e.retryable : true
     const status = e instanceof ZaloDeliveryError ? e.status : 0

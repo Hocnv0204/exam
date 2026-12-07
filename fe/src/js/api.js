@@ -827,6 +827,12 @@ export const api = {
   setClassSchedule: (classId, slots) => request('class-zalo?action=set-schedule', { method: 'PUT', body: JSON.stringify({ classId, slots }) }),
   sendZaloTest: (classId) => request('class-zalo?action=send-test', { method: 'POST', body: JSON.stringify({ classId }) }),
   unlinkZalo: (classId) => request(`class-zalo?action=unlink&classId=${encodeURIComponent(classId)}`, { method: 'DELETE' }),
+  // Quản lý nhiều bot Zalo (mỗi bot tối đa 3 nhóm) — chỉ ADMIN; token không bao giờ trả về.
+  getZaloBots: () => request('zalo-bots', { method: 'GET' }),
+  addZaloBot: (token) => request('zalo-bots?action=add', { method: 'POST', body: JSON.stringify({ token }) }),
+  setZaloBotActive: (botId, isActive) => request('zalo-bots?action=set-active', { method: 'PUT', body: JSON.stringify({ botId, isActive }) }),
+  resetZaloBotWebhook: (botId) => request('zalo-bots?action=reset-webhook', { method: 'POST', body: JSON.stringify({ botId }) }),
+  deleteZaloBot: (botId, force = false) => request(`zalo-bots?action=delete&botId=${encodeURIComponent(botId)}&force=${force ? 'true' : 'false'}`, { method: 'DELETE' }),
   getQuestionBank: (params = '') => request(`question-bank${params ? (params.startsWith('?') ? params : `?${params}`) : ''}`, { method: 'GET' }),
   getQuestionBankStats: (params = '') => request(`question-bank?stats=true${params ? `&${params}` : ''}`, { method: 'GET' }),
   checkQuestionBankAvailability: (params = '') => request(`question-bank?action=check-availability${params ? `&${params}` : ''}`, { method: 'GET' }),

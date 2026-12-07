@@ -35,6 +35,7 @@ export interface ZaloConfigDto {
   lastError: string | null
   lastErrorAt: string | null
   updatedAt: string | null
+  bot: { id: string; displayName: string | null; accountName: string | null; isActive: boolean } | null
 }
 
 export interface ScheduleSlotDto {
@@ -196,6 +197,19 @@ export function mapConfig(row: Record<string, unknown> | null | undefined): Zalo
     lastError: typeof row.last_error === 'string' ? row.last_error : null,
     lastErrorAt: typeof row.last_error_at === 'string' ? row.last_error_at : null,
     updatedAt: typeof row.updated_at === 'string' ? row.updated_at : null,
+    bot: mapConfigBot(row.zalo_bots),
+  }
+}
+
+/** Bot gắn với nhóm (không có token/secret). null = bot đã bị xoá hoặc chưa gắn. */
+export function mapConfigBot(raw: unknown): { id: string; displayName: string | null; accountName: string | null; isActive: boolean } | null {
+  const b = (Array.isArray(raw) ? raw[0] : raw) as Record<string, unknown> | null | undefined
+  if (!b || typeof b.id !== 'string') return null
+  return {
+    id: b.id,
+    displayName: typeof b.display_name === 'string' ? b.display_name : null,
+    accountName: typeof b.account_name === 'string' ? b.account_name : null,
+    isActive: b.is_active === true,
   }
 }
 

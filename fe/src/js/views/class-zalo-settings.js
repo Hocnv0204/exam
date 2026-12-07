@@ -3,6 +3,11 @@ import { showToast } from '../components/toast.js'
 import { mochiConfirm } from '../components/mochi-dialog.js'
 import { escapeHtml } from '../utils/download-helper.js'
 import { isAdminProUI } from '../ui-flag.js'
+import {
+  openZaloBotsModal,
+  getZaloBotDisplayName,
+  DEFAULT_ZALO_BOT_MAX_GROUPS
+} from './zalo-bots-modal.js'
 
 if (typeof document !== 'undefined' && document.head) {
   import('../../css/admin-pro/pages/class-zalo.css')
@@ -192,6 +197,69 @@ function renderPendingCodeBlockHTML(pendingCode, { isPro, nowMs = Date.now(), is
   `
 }
 
+function renderUnlinkedBotsStepHTML(zaloState, { isPro }) {
+  const bots = zaloState.bots
+  if (!Array.isArray(bots)) {
+    return isPro
+      ? `<li>Thêm một bot Zalo còn chỗ vào nhóm Zalo của lớp (bấm <strong>Quản lý bot Zalo</strong> để xem danh sách bot).</li>`
+      : `<li>Thêm một bot Zalo còn chỗ vào nhóm Zalo của lớp (bấm <strong style="color:#0f172a;">Quản lý bot Zalo</strong> để xem danh sách bot).</li>`
+  }
+
+  if (bots.length === 0) {
+    return isPro
+      ? `<li>Chưa có bot Zalo nào — bấm <strong>Quản lý bot Zalo</strong> để thêm bot trước khi liên kết.</li>`
+      : `<li>Chưa có bot Zalo nào — bấm <strong style="color:#0f172a;">Quản lý bot Zalo</strong> để thêm bot trước khi liên kết.</li>`
+  }
+
+  const maxGroups = Number(zaloState.botsMaxGroups) > 0 ? Number(zaloState.botsMaxGroups) : DEFAULT_ZALO_BOT_MAX_GROUPS
+  const itemsHtml = bots.map(bot => {
+    const name = getZaloBotDisplayName(bot)
+    const count = Math.max(0, Number(bot?.groupCount) || 0)
+    const full = count >= maxGroups
+    const inactive = bot?.isActive === false
+    let suffix = ''
+    if (inactive && full) suffix = ' (đang tắt, đã đầy)'
+    else if (inactive) suffix = ' (đang tắt)'
+    else if (full) suffix = ' (đã đầy)'
+
+    if (isPro) {
+      const stateClass = (full || inactive) ? 'is-unavailable' : 'is-available'
+      return `<li class="ap-zalo-bot-choice ${stateClass}"><strong>${escapeHtml(name)}</strong> — ${count}/${maxGroups} nhóm${escapeHtml(suffix)}</li>`
+    }
+
+    const color = (full || inactive) ? '#64748b' : '#0f172a'
+    return `<li style="color:${color};"><strong style="color:${color};">${escapeHtml(name)}</strong> — ${count}/${maxGroups} nhóm${escapeHtml(suffix)}</li>`
+  }).join('')
+
+  const hasAvailable = bots.some(bot => {
+    const count = Math.max(0, Number(bot?.groupCount) || 0)
+    return bot?.isActive !== false && count < maxGroups
+  })
+  const allFullHint = hasAvailable
+    ? ''
+    : (isPro
+        ? `<div class="ap-zalo-bot-choice-hint">Các bot hiện có đã đầy hoặc đang tắt — bấm <strong>Quản lý bot Zalo</strong> để thêm hoặc bật bot.</div>`
+        : `<div style="margin-top:4px; color:#b45309; font-weight:600;">Các bot hiện có đã đầy hoặc đang tắt — bấm Quản lý bot Zalo để thêm hoặc bật bot.</div>`)
+
+  if (isPro) {
+    return `
+      <li>
+        Thêm một bot Zalo còn chỗ vào nhóm Zalo của lớp:
+        <ul class="ap-zalo-bot-choices">${itemsHtml}</ul>
+        ${allFullHint}
+      </li>
+    `
+  }
+
+  return `
+    <li>
+      Thêm một bot Zalo còn chỗ vào nhóm Zalo của lớp:
+      <ul style="margin:6px 0 0 0; padding-left:18px; display:flex; flex-direction:column; gap:3px;">${itemsHtml}</ul>
+      ${allFullHint}
+    </li>
+  `
+}
+
 export function renderZaloCardBodyHTML(zaloState = {}, { isPro = true, nowMs = Date.now() } = {}) {
   if (zaloState.loading) {
     return isPro
@@ -244,15 +312,16 @@ export function renderZaloCardBodyHTML(zaloState = {}, { isPro = true, nowMs = D
   if (!config) {
     const createBtnLabel = zaloState.creatingCode ? 'Đang tạo mã...' : 'Tạo mã liên kết'
     const pendingHtml = renderPendingCodeBlockHTML(zaloState.pendingCode, { isPro, nowMs, isRelink: false })
+    const botStepHtml = renderUnlinkedBotsStepHTML(zaloState, { isPro })
 
     if (isPro) {
       return `
         <div class="ap-zalo-notice">
           <div class="ap-zalo-notice-title">Chưa liên kết nhóm Zalo</div>
           <ol class="ap-zalo-steps">
-            <li>Thêm bot <strong>Bot Exam Edu</strong> vào nhóm Zalo của lớp.</li>
+            ${botStepHtml}
             <li>Bấm nút <strong>Tạo mã liên kết</strong> bên dưới.</li>
-            <li>Gõ <code>/link MÃ</code> trong nhóm (có thể cần <code>@Bot Exam Edu</code> trước lệnh).</li>
+            <li>Gõ <code>/link MÃ</code> trong nhóm (có thể cần <code>@tên bot</code> trước lệnh).</li>
           </ol>
         </div>
         <div class="ap-zalo-actions">
@@ -269,9 +338,9 @@ export function renderZaloCardBodyHTML(zaloState = {}, { isPro = true, nowMs = D
         <div>
           <p style="margin:0 0 8px 0; color:#334155; font-weight:700;">Chưa liên kết nhóm Zalo</p>
           <ol style="margin:0; padding-left:18px; color:#64748b; font-size:13px; line-height:1.6;">
-            <li>Thêm bot <strong style="color:#0f172a;">Bot Exam Edu</strong> vào nhóm Zalo của lớp.</li>
+            ${botStepHtml}
             <li>Bấm <strong style="color:#0f172a;">Tạo mã liên kết</strong> bên dưới.</li>
-            <li>Gõ <code style="font-family:monospace; background:#ffffff; padding:2px 6px; border-radius:4px; color:#0f172a;">/link MÃ</code> trong nhóm (có thể cần <code style="font-family:monospace; background:#ffffff; padding:2px 6px; border-radius:4px; color:#0f172a;">@Bot Exam Edu</code> trước lệnh).</li>
+            <li>Gõ <code style="font-family:monospace; background:#ffffff; padding:2px 6px; border-radius:4px; color:#0f172a;">/link MÃ</code> trong nhóm (có thể cần <code style="font-family:monospace; background:#ffffff; padding:2px 6px; border-radius:4px; color:#0f172a;">@tên bot</code> trước lệnh).</li>
           </ol>
         </div>
         <div>
@@ -285,6 +354,9 @@ export function renderZaloCardBodyHTML(zaloState = {}, { isPro = true, nowMs = D
   }
 
   const groupName = config.chatTitle || 'Nhóm Zalo'
+  const hasBot = Boolean(config.bot && typeof config.bot === 'object')
+  const botName = hasBot ? getZaloBotDisplayName(config.bot) : ''
+  const botActive = hasBot ? config.bot.isActive !== false : false
   const isEnabled = config.isEnabled !== false
   const statusLabel = isEnabled ? 'Đang bật' : 'Đã tắt'
   const errAt = formatErrorTimestamp(config.lastErrorAt)
@@ -292,6 +364,18 @@ export function renderZaloCardBodyHTML(zaloState = {}, { isPro = true, nowMs = D
   const disabledAttr = zaloState.savingSetting ? 'disabled' : ''
 
   if (isPro) {
+    const missingBotBanner = !hasBot ? `
+      <div class="ap-zalo-notice ap-zalo-notice--warn" role="alert">
+        <div class="ap-zalo-notice-title"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Bot của nhóm đã bị xoá</div>
+        <div>Bot của nhóm đã bị xoá — tạo mã và /link lại bằng bot khác.</div>
+      </div>
+    ` : (!botActive ? `
+      <div class="ap-zalo-notice ap-zalo-notice--warn" role="alert">
+        <div class="ap-zalo-notice-title"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Bot đang tắt</div>
+        <div>Bot ${escapeHtml(botName)} đang bị tắt — bật lại trong Quản lý bot Zalo để gửi nhắc.</div>
+      </div>
+    ` : '')
+
     const errorBanner = config.lastError ? `
       <div class="ap-zalo-notice ap-zalo-notice--warn" role="alert">
         <div class="ap-zalo-notice-title"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Cảnh báo gửi tin gần nhất</div>
@@ -308,9 +392,13 @@ export function renderZaloCardBodyHTML(zaloState = {}, { isPro = true, nowMs = D
 
     return `
       <div class="ap-zalo-group-head">
-        <div class="ap-zalo-group-name">Nhóm: <span>${escapeHtml(groupName)}</span></div>
+        <div class="ap-zalo-group-meta">
+          <div class="ap-zalo-group-name">Nhóm: <span>${escapeHtml(groupName)}</span></div>
+          ${hasBot ? `<div class="ap-zalo-bot-label">Bot: <span>${escapeHtml(botName)}</span>${botActive ? '' : ' <span class="ap-zalo-bot-inactive">(đang tắt)</span>'}</div>` : ''}
+        </div>
         <span class="ap-zalo-status-pill ${isEnabled ? 'is-on' : 'is-off'}">${statusLabel}</span>
       </div>
+      ${missingBotBanner}
       ${errorBanner}
       <div class="ap-zalo-switches">
         <label class="ap-zalo-switch-row ap-zalo-switch-row--master">
@@ -334,6 +422,18 @@ export function renderZaloCardBodyHTML(zaloState = {}, { isPro = true, nowMs = D
     `
   }
 
+  const classicMissingBotBanner = !hasBot ? `
+    <div role="alert" style="background:#fffbeb; border:1px solid #fde68a; padding:12px 14px; border-radius:10px; color:#b45309; font-size:13px; line-height:1.5;">
+      <strong><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></strong>
+      Bot của nhóm đã bị xoá — tạo mã và /link lại bằng bot khác.
+    </div>
+  ` : (!botActive ? `
+    <div role="alert" style="background:#fffbeb; border:1px solid #fde68a; padding:12px 14px; border-radius:10px; color:#b45309; font-size:13px; line-height:1.5;">
+      <strong><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Bot đang tắt:</strong>
+      Bot ${escapeHtml(botName)} đang bị tắt — bật lại trong Quản lý bot Zalo để gửi nhắc.
+    </div>
+  ` : '')
+
   const classicErrorBanner = config.lastError ? `
     <div role="alert" style="background:#fffbeb; border:1px solid #fde68a; padding:12px 14px; border-radius:10px; color:#b45309; font-size:13px; line-height:1.5;">
       <strong><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Cảnh báo gửi tin gần nhất:</strong>
@@ -350,10 +450,14 @@ export function renderZaloCardBodyHTML(zaloState = {}, { isPro = true, nowMs = D
 
   return `
     <div style="background:#f8fafc; border:1px solid #e2e8f0; padding:16px; border-radius:12px; display:flex; flex-direction:column; gap:14px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-        <div style="color:#334155; font-weight:700; font-size:15px;">Nhóm: <span style="color:#0f172a;">${escapeHtml(groupName)}</span></div>
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+        <div style="display:flex; flex-direction:column; gap:4px; min-width:0;">
+          <div style="color:#334155; font-weight:700; font-size:15px;">Nhóm: <span style="color:#0f172a;">${escapeHtml(groupName)}</span></div>
+          ${hasBot ? `<div style="color:#475569; font-size:13px; font-weight:600;">Bot: <span style="color:#0f172a;">${escapeHtml(botName)}</span>${botActive ? '' : ' <span style="color:#b45309;">(đang tắt)</span>'}</div>` : ''}
+        </div>
         <span style="font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:${isEnabled ? '#dcfce7' : '#f1f5f9'}; color:${isEnabled ? '#15803d' : '#64748b'};">${statusLabel}</span>
       </div>
+      ${classicMissingBotBanner}
       ${classicErrorBanner}
       <div style="display:flex; flex-direction:column; gap:8px;">
         <label style="min-height:44px; padding:10px 12px; border:1px solid #cbd5e1; border-radius:10px; background:#eff6ff; color:#0f172a; display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; font-size:13px; font-weight:700; box-sizing:border-box;">
@@ -524,9 +628,14 @@ export function renderZaloCards(isPro = isAdminProUI()) {
     return `
       <!-- Bot Zalo -->
       <div class="card ap-tab-card ap-zalo-card" id="zalo-config-card">
-        <h2 class="ap-card-section-title ap-zalo-card-title">
-          <i class="fa-solid fa-comment-dots" aria-hidden="true"></i> Bot Zalo của lớp
-        </h2>
+        <div class="ap-zalo-card-head">
+          <h2 class="ap-card-section-title ap-zalo-card-title">
+            <i class="fa-solid fa-comment-dots" aria-hidden="true"></i> Bot Zalo của lớp
+          </h2>
+          <button type="button" id="btn-zalo-manage-bots" class="btn-secondary ap-zalo-manage-btn">
+            <i class="fa-solid fa-robot" aria-hidden="true"></i> Quản lý bot Zalo
+          </button>
+        </div>
         <div id="zalo-config-body" class="ap-zalo-body">
           <div class="ap-zalo-muted">Đang tải cấu hình Bot Zalo...</div>
         </div>
@@ -547,9 +656,14 @@ export function renderZaloCards(isPro = isAdminProUI()) {
   return `
     <!-- Bot Zalo Config Card -->
     <div class="card" id="zalo-config-card" style="padding:24px; border-radius:16px;">
-      <h2 style="font-family:var(--font-heading); font-size:18px; font-weight:700; color:#0f172a; margin:0 0 16px 0; display:flex; align-items:center; gap:8px;">
-        <i class="fa-solid fa-comment-dots" style="color:#0066cc;" aria-hidden="true"></i> Bot Zalo của lớp
-      </h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin:0 0 16px 0;">
+        <h2 style="font-family:var(--font-heading); font-size:18px; font-weight:700; color:#0f172a; margin:0; display:flex; align-items:center; gap:8px;">
+          <i class="fa-solid fa-comment-dots" style="color:#0066cc;" aria-hidden="true"></i> Bot Zalo của lớp
+        </h2>
+        <button type="button" id="btn-zalo-manage-bots" style="min-height:44px; padding:8px 14px; font-size:13px; border-radius:8px; cursor:pointer; background:#f1f5f9; border:1px solid #cbd5e1; color:#0f172a; font-weight:600; display:inline-flex; align-items:center; gap:6px;">
+          <i class="fa-solid fa-robot" aria-hidden="true"></i> Quản lý bot Zalo
+        </button>
+      </div>
       <div id="zalo-config-body">
         <div style="color:#64748b;">Đang tải cấu hình Bot Zalo...</div>
       </div>
@@ -584,6 +698,9 @@ export function bindZaloSettings(classId) {
     botConfigured: true,
     config: null,
     pendingCode: null,
+    bots: null,
+    botsMaxGroups: DEFAULT_ZALO_BOT_MAX_GROUPS,
+    botsError: false,
     creatingCode: false,
     savingSetting: false,
     sendingTest: false,
@@ -678,30 +795,54 @@ export function bindZaloSettings(classId) {
     renderZaloBody()
     renderScheduleBody()
 
-    try {
-      const res = await api.getClassZalo(classId)
-      if (myReqId !== requestId || !isMounted()) return
-      zaloState.loading = false
-      zaloState.botConfigured = res?.botConfigured !== false
-      zaloState.config = res?.config || null
-      zaloState.pendingCode = res?.pendingCode || null
+    const botsPromise = typeof api.getZaloBots === 'function'
+      ? api.getZaloBots().then(
+          data => ({ ok: true, data }),
+          err => ({ ok: false, err })
+        )
+      : Promise.resolve({ ok: false, err: null })
 
-      scheduleState.loading = false
-      scheduleState.slots = normalizeScheduleSlots(res?.schedule || [])
-      scheduleState.formError = ''
+    const classZaloPromise = api.getClassZalo(classId).then(
+      data => ({ ok: true, data }),
+      err => ({ ok: false, err })
+    )
 
-      renderZaloBody()
-      renderScheduleBody()
-    } catch (err) {
-      if (myReqId !== requestId || !isMounted()) return
-      const msg = err?.message || 'Không thể tải dữ liệu.'
+    const [classZaloResult, botsResult] = await Promise.all([classZaloPromise, botsPromise])
+    if (myReqId !== requestId || !isMounted()) return
+
+    if (!classZaloResult.ok) {
+      const msg = classZaloResult.err?.message || 'Không thể tải dữ liệu.'
       zaloState.loading = false
       zaloState.error = msg
       scheduleState.loading = false
       scheduleState.error = msg
       renderZaloBody()
       renderScheduleBody()
+      return
     }
+
+    const res = classZaloResult.data
+    zaloState.loading = false
+    zaloState.botConfigured = res?.botConfigured !== false
+    zaloState.config = res?.config || null
+    zaloState.pendingCode = res?.pendingCode || null
+
+    if (botsResult.ok) {
+      const bRes = botsResult.data
+      zaloState.bots = Array.isArray(bRes?.bots) ? bRes.bots : (Array.isArray(bRes) ? bRes : [])
+      zaloState.botsMaxGroups = Number(bRes?.maxGroups) > 0 ? Number(bRes.maxGroups) : DEFAULT_ZALO_BOT_MAX_GROUPS
+      zaloState.botsError = false
+    } else {
+      zaloState.bots = null
+      zaloState.botsError = true
+    }
+
+    scheduleState.loading = false
+    scheduleState.slots = normalizeScheduleSlots(res?.schedule || [])
+    scheduleState.formError = ''
+
+    renderZaloBody()
+    renderScheduleBody()
   }
 
   const handleGenerateCode = async () => {
@@ -769,7 +910,11 @@ export function bindZaloSettings(classId) {
           const updated = await api.updateZaloSettings({ classId, [field]: nextValue })
           if (!isMounted()) return
           zaloState.config = updated && typeof updated === 'object'
-            ? { ...zaloState.config, ...updated }
+            ? {
+                ...zaloState.config,
+                ...updated,
+                bot: updated.bot !== undefined ? updated.bot : zaloState.config.bot
+              }
             : { ...zaloState.config, [field]: nextValue }
           zaloState.savingSetting = false
           renderZaloBody()
@@ -904,6 +1049,17 @@ export function bindZaloSettings(classId) {
           showToast(`Lưu lịch thất bại: ${msg}`, 'error')
         }
       }
+    }
+  }
+
+  const manageBotsBtn = zaloCard.querySelector?.('#btn-zalo-manage-bots')
+  if (manageBotsBtn) {
+    manageBotsBtn.onclick = () => {
+      openZaloBotsModal({
+        onChange: () => {
+          if (isMounted()) loadAll()
+        }
+      })
     }
   }
 

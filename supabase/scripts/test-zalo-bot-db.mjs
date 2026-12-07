@@ -15,6 +15,14 @@ await db.exec(`
   CREATE TABLE public.profiles (id UUID PRIMARY KEY, full_name TEXT, role TEXT NOT NULL DEFAULT 'STUDENT');
   CREATE TABLE public.classes (id UUID PRIMARY KEY, name TEXT NOT NULL);
   GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+  -- Giả lập Supabase Vault tối thiểu (không mã hoá — chỉ để test logic).
+  CREATE SCHEMA vault;
+  CREATE TABLE vault.secrets (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name TEXT UNIQUE, description TEXT, secret TEXT NOT NULL);
+  CREATE VIEW vault.decrypted_secrets AS SELECT id, name, description, secret, secret AS decrypted_secret FROM vault.secrets;
+  CREATE FUNCTION vault.create_secret(new_secret TEXT, new_name TEXT DEFAULT NULL, new_description TEXT DEFAULT '') RETURNS UUID
+    LANGUAGE sql AS $$ INSERT INTO vault.secrets (secret, name, description) VALUES (new_secret, new_name, new_description) RETURNING id $$;
+  CREATE FUNCTION vault.update_secret(secret_id UUID, new_secret TEXT DEFAULT NULL, new_name TEXT DEFAULT NULL, new_description TEXT DEFAULT NULL) RETURNS VOID
+    LANGUAGE sql AS $$ UPDATE vault.secrets SET secret = coalesce(new_secret, secret) WHERE id = secret_id $$;
   INSERT INTO public.profiles VALUES ('00000000-0000-0000-0000-0000000000a1', 'Admin', 'ADMIN');
   INSERT INTO public.classes VALUES ('00000000-0000-0000-0000-0000000000c1', 'Hóa 12'), ('00000000-0000-0000-0000-0000000000c2', 'Lý 11');
 `)
@@ -111,4 +119,61 @@ assert.match(cron, /vault\.decrypted_secrets WHERE name = 'zalo_cron_secret'/)
 const codeLines = cron.split('\n').filter((l) => !l.trim().startsWith('--'))
 assert.ok(!codeLines.some((l) => /vault\.create_secret|ZALO_BOT_TOKEN/.test(l)))
 console.log('✓ cron migration shape')
+
+// ===== Nhiều bot (20261207020000) =====
+const sqlMulti = readFileSync(new URL('../migrations/20261207020000_zalo_multi_bot.sql', import.meta.url), 'utf8')
+await db.exec(sqlMulti)
+await db.exec(sqlMulti)
+assert.equal((await db.query(`SELECT count(*)::int AS n FROM pg_proc WHERE proname = 'fn_zalo_link_class'`)).rows[0].n, 1)
+const upsert = async (zid, token, hook = 'hook-secret-1') =>
+  (await db.query('SELECT * FROM public.fn_zalo_bot_upsert($1, $2, $3, $4, $5, $6)', [zid, 'Bot ' + zid, 'acc.' + zid, token, hook, ADMIN])).rows[0]
+const b1 = await upsert('111', 'tok-1')
+assert.equal(b1.created, true)
+let secrets = (await db.query('SELECT * FROM public.fn_zalo_bot_secrets($1)', [b1.id])).rows[0]
+assert.deepEqual([secrets.token, secrets.webhook_secret, secrets.is_active], ['tok-1', 'hook-secret-1', true])
+// Bảng không chứa token rõ.
+const botRow = (await db.query('SELECT * FROM public.zalo_bots WHERE id = $1', [b1.id])).rows[0]
+assert.ok(!JSON.stringify(botRow).includes('tok-1'))
+// Cùng zalo_bot_id → cập nhật token, không tạo bot mới.
+const b1again = await upsert('111', 'tok-1b', 'hook-secret-2')
+assert.deepEqual([b1again.id, b1again.created], [b1.id, false])
+secrets = (await db.query('SELECT * FROM public.fn_zalo_bot_secrets($1)', [b1.id])).rows[0]
+assert.deepEqual([secrets.token, secrets.webhook_secret], ['tok-1b', 'hook-secret-2'])
+assert.equal((await db.query('SELECT count(*)::int AS n FROM vault.secrets')).rows[0].n, 2)
+await fails('SELECT * FROM public.fn_zalo_bot_upsert($1, $2, $3, $4, $5, $6)', ['', 'x', 'y', 't', 'hook-secret', ADMIN], /invalid bot input/)
+await fails('SELECT * FROM public.fn_zalo_bot_upsert($1, $2, $3, $4, $5, $6)', ['9', 'x', 'y', 't', 'short', ADMIN], /invalid bot input/)
+console.log('✓ bot upsert + vault secrets')
+
+// /link qua bot: lưu bot_id; bot tắt hoặc không tồn tại → INVALID.
+const link6 = async (code, botId, chat = 'g9') =>
+  (await db.query('SELECT * FROM public.fn_zalo_link_class($1, $2, $3, $4, $5, $6)', [code, chat, 'Nhóm', 'zu9', 'Cô Lan', botId])).rows[0]
+await db.query(`INSERT INTO public.zalo_link_codes (code, class_id, expires_at) VALUES ('BOT234', $1, NOW() + interval '5 minutes'), ('BOT567', $1, NOW() + interval '5 minutes')`, [C2])
+assert.equal((await link6('BOT234', '00000000-0000-0000-0000-00000000dead')).status, 'INVALID')
+await db.query('UPDATE public.zalo_bots SET is_active = false WHERE id = $1', [b1.id])
+assert.equal((await link6('BOT234', b1.id)).status, 'INVALID')
+await db.query('UPDATE public.zalo_bots SET is_active = true WHERE id = $1', [b1.id])
+assert.equal((await link6('BOT234', b1.id)).status, 'OK')
+assert.equal((await db.query('SELECT bot_id FROM public.zalo_configs WHERE class_id = $1', [C2])).rows[0].bot_id, b1.id)
+console.log('✓ link stores bot_id, rejects inactive/unknown bot')
+
+// Xoá bot: xoá secret Vault, liên kết còn lại mất bot (bot_id NULL).
+assert.equal((await db.query('SELECT public.fn_zalo_bot_delete($1) AS ok', [b1.id])).rows[0].ok, true)
+assert.equal((await db.query('SELECT public.fn_zalo_bot_delete($1) AS ok', [b1.id])).rows[0].ok, false)
+assert.equal((await db.query('SELECT count(*)::int AS n FROM vault.secrets')).rows[0].n, 0)
+assert.equal((await db.query('SELECT bot_id FROM public.zalo_configs WHERE class_id = $1', [C2])).rows[0].bot_id, null)
+console.log('✓ bot delete clears vault + unsets config bot')
+
+// Quyền: anon/authenticated không gọi được RPC bot, không đọc bảng bot.
+for (const role of ['anon', 'authenticated']) {
+  await db.exec(`SET ROLE ${role}`)
+  await fails('SELECT * FROM public.zalo_bots', [], /permission denied/)
+  await fails(`SELECT * FROM public.fn_zalo_bot_secrets('00000000-0000-0000-0000-000000000001')`, [], /permission denied/)
+  await fails(`SELECT * FROM public.fn_zalo_bot_upsert('1', 'a', 'b', 'c', 'dddddddd', NULL)`, [], /permission denied/)
+  await fails(`SELECT public.fn_zalo_bot_delete('00000000-0000-0000-0000-000000000001')`, [], /permission denied/)
+  await db.exec('RESET ROLE')
+}
+const defs = (await db.query(`SELECT proname, prosecdef, proconfig FROM pg_proc WHERE proname IN ('fn_zalo_bot_upsert','fn_zalo_bot_secrets','fn_zalo_bot_delete','fn_zalo_link_class')`)).rows
+assert.equal(defs.length, 4)
+assert.ok(defs.every((d) => d.prosecdef && String(d.proconfig).includes('search_path=public')))
+console.log('✓ multi-bot privileges')
 console.log('ALL OK')
