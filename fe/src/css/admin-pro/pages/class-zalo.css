@@ -1,0 +1,397 @@
+/* Mochi Pro: Thẻ Bot Zalo & Lịch học hằng tuần trong Cài đặt lớp.
+   Mọi selector scope dưới html[data-admin-ui="pro"] và chỉ dùng token --ap-*. */
+
+html[data-admin-ui="pro"] .ap-zalo-card,
+html[data-admin-ui="pro"] .ap-schedule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-card-title,
+html[data-admin-ui="pro"] .ap-schedule-card-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 0;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-card-title i {
+  color: var(--ap-blue);
+}
+
+html[data-admin-ui="pro"] .ap-schedule-card-title i {
+  color: var(--ap-accent);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-body,
+html[data-admin-ui="pro"] .ap-schedule-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-muted {
+  color: var(--ap-muted);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  margin: 0;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface2);
+  color: var(--ap-ink);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-notice--warn {
+  border-color: var(--ap-warn);
+  background: var(--ap-warn-soft);
+  color: var(--ap-warn);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-notice--danger {
+  border-color: var(--ap-danger);
+  background: var(--ap-danger-soft);
+  color: var(--ap-danger);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-notice-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ap-muted);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-steps strong,
+html[data-admin-ui="pro"] .ap-zalo-steps code {
+  color: var(--ap-ink);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-steps code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--ap-surface);
+  border: 1px solid var(--ap-line);
+  font-size: 12px;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-code-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 2px dashed var(--ap-blue);
+  border-radius: var(--ap-radius);
+  background: var(--ap-blue-soft);
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-code-label {
+  color: var(--ap-blue);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-countdown {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ap-ink);
+  background: var(--ap-surface);
+  border: 1px solid var(--ap-line);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-code-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 5px;
+  color: var(--ap-ink);
+  text-align: center;
+  padding: 10px 12px;
+  border-radius: var(--ap-radius-sm);
+  background: var(--ap-surface);
+  border: 2px solid var(--ap-line);
+  word-break: break-all;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-cmd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 8px 6px 12px;
+  border-radius: var(--ap-radius-sm);
+  background: var(--ap-surface);
+  border: 2px solid var(--ap-line);
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-cmd-text {
+  flex: 1 1 130px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ap-ink);
+  word-break: break-all;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface2);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-group-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ap-ink);
+  min-width: 0;
+  word-break: break-word;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-status-pill.is-on {
+  background: var(--ap-ok-soft);
+  color: var(--ap-ok);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-status-pill.is-off {
+  background: var(--ap-surface);
+  color: var(--ap-muted);
+  border: 1px solid var(--ap-line);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-switches {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-switch-row {
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius-sm);
+  background: var(--ap-surface2);
+  color: var(--ap-ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  box-sizing: border-box;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-switch-row--master {
+  background: var(--ap-accent-soft);
+  border-color: var(--ap-accent);
+}
+
+html[data-admin-ui="pro"] .ap-zalo-switch-row input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  margin: 0;
+  accent-color: var(--ap-accent);
+  cursor: pointer;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html[data-admin-ui="pro"] #zalo-config-card button,
+html[data-admin-ui="pro"] #class-schedule-card button {
+  min-height: 44px !important;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+html[data-admin-ui="pro"] .ap-zalo-code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html[data-admin-ui="pro"] .ap-schedule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+html[data-admin-ui="pro"] .ap-schedule-count {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ap-muted);
+}
+
+html[data-admin-ui="pro"] .ap-schedule-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-schedule-empty {
+  margin: 0;
+  padding: 12px 14px;
+  border: 2px dashed var(--ap-line);
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface2);
+  color: var(--ap-muted);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+html[data-admin-ui="pro"] .ap-schedule-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  grid-template-areas:
+    "day day remove"
+    "start end remove"
+    "note note note";
+  gap: 8px;
+  padding: 10px;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface2);
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-schedule-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-schedule-field > span {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ap-muted);
+}
+
+html[data-admin-ui="pro"] .ap-schedule-field--day { grid-area: day; }
+html[data-admin-ui="pro"] .ap-schedule-field--start { grid-area: start; }
+html[data-admin-ui="pro"] .ap-schedule-field--end { grid-area: end; }
+html[data-admin-ui="pro"] .ap-schedule-field--note { grid-area: note; }
+
+html[data-admin-ui="pro"] .ap-schedule-row .form-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  background: var(--ap-surface) !important;
+  color: var(--ap-ink) !important;
+  border-color: var(--ap-line) !important;
+}
+
+html[data-admin-ui="pro"] .ap-schedule-remove {
+  grid-area: remove;
+  width: 44px;
+  min-height: 44px;
+  align-self: stretch;
+  padding: 0;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius-sm);
+  background: var(--ap-danger-soft);
+  color: var(--ap-danger);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+html[data-admin-ui="pro"] .ap-schedule-error {
+  padding: 10px 12px;
+  border: 2px solid var(--ap-danger);
+  border-radius: var(--ap-radius-sm);
+  background: var(--ap-danger-soft);
+  color: var(--ap-danger);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+html[data-admin-ui="pro"] .ap-schedule-error[hidden] {
+  display: none;
+}
+
+html[data-admin-ui="pro"] .ap-schedule-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 480px) {
+  html[data-admin-ui="pro"] .ap-zalo-actions > button,
+  html[data-admin-ui="pro"] .ap-zalo-code-actions > button,
+  html[data-admin-ui="pro"] .ap-schedule-actions > button {
+    width: 100%;
+  }
+
+  html[data-admin-ui="pro"] .ap-zalo-cmd-row > button {
+    width: 100%;
+  }
+}

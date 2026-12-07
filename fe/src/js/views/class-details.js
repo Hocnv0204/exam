@@ -16,6 +16,7 @@ import { renderCurriculumTabHTML, bindCurriculumTabEvents, ensureCurriculumLoade
 import { isAdminProUI } from '../ui-flag.js'
 import { mochiConfirm, mochiPrompt } from '../components/mochi-dialog.js'
 import { renderClassPublicIntroCard, bindClassPublicIntroCard } from './class-public-intro.js'
+import { renderZaloCards, bindZaloSettings } from './class-zalo-settings.js'
 
 if (typeof document !== 'undefined' && document.head) { import('../../css/admin-pro/pages/classes.css') }
 
@@ -1221,6 +1222,7 @@ function renderProSettingsTabHTML(currentClass) {
             <div style="color:var(--ap-muted); font-size:14px; font-weight:600;">Đang tải cấu hình Telegram...</div>
           </div>
         </div>
+        ${renderZaloCards(true)}
 
         <!-- Danger Zone -->
         <div class="card ap-tab-card ap-danger-zone-card">
@@ -1843,6 +1845,7 @@ function renderSettingsTabHTML(currentClass) {
           <div style="color:#64748b;">Đang tải cấu hình Telegram...</div>
         </div>
       </div>
+      ${renderZaloCards(false)}
 
       <!-- Danger Zone Card -->
       <div class="card" style="padding:24px; border-radius:16px; border:1px solid #fee2e2; background:#fffafa;">
@@ -3681,6 +3684,7 @@ function bindSettingsTabEvents(classId, currentClass) {
 
   // 2. Telegram config
   bindTelegramConfigEvents(classId)
+  bindZaloSettings(classId)
 
   // 3. Archive class button
   const archiveBtn = document.getElementById('btn-archive-class')

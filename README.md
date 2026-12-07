@@ -205,6 +205,46 @@ When a student submits homework, the bot sends:
 
 ---
 
+## Zalo Bot Integration (nhắc bài tập & lịch học)
+
+Bot Zalo (Zalo Bot Platform, `bot-api.zaloplatforms.com`) tự nhắc trong nhóm Zalo của lớp — spec `specs/008-zalo-bot-reminders/`.
+
+| Mốc (giờ Việt Nam) | Nội dung |
+|---|---|
+| 07:00, 12:00, 20:00 mỗi ngày | Mỗi bài có hạn trong hôm nay / ngày mai / ngày kia (chưa qua hạn) = 1 tin: "@Tất cả", tên bài, hạn, danh sách chưa làm, link |
+| 1 tiếng và 30 phút trước giờ học | "@Tất cả Mọi người có lịch học vào lúc …" theo "Lịch học hằng tuần" trong Cài đặt lớp |
+
+Bài mọi học sinh đã làm không được nhắc; mỗi mốc gửi một lần (bảng `zalo_reminder_log`). Bật/tắt nhắc bài tập, nhắc lịch học trong Cài đặt lớp → Bot Zalo.
+"@Tất cả" là chữ trong tin (Zalo Bot API chưa có tài liệu gắn thẻ cả nhóm).
+
+### Thiết lập một lần
+
+1. Secret cho Edge Functions (không ghi vào git):
+   ```bash
+   npx supabase secrets set ZALO_BOT_TOKEN=<token> ZALO_WEBHOOK_SECRET=<chuỗi 8–256 ký tự> ZALO_CRON_SECRET=<chuỗi ngẫu nhiên>
+   ```
+2. Migration + deploy: `supabase db push`, rồi deploy `zalo-bot`, `zalo-reminders`, `class-zalo`.
+3. Webhook:
+   ```bash
+   curl -X POST "https://bot-api.zaloplatforms.com/bot<token>/setWebhook" -H 'Content-Type: application/json' \
+     -d '{"url":"<SUPABASE_URL>/functions/v1/zalo-bot","secret_token":"<ZALO_WEBHOOK_SECRET>"}'
+   ```
+4. Job định kỳ (pg_cron mỗi 15 phút) đọc URL + secret từ Vault — chạy trong SQL Editor:
+   ```sql
+   select vault.create_secret('<SUPABASE_URL>/functions/v1/zalo-reminders', 'zalo_reminders_url');
+   select vault.create_secret('<ZALO_CRON_SECRET>', 'zalo_cron_secret');
+   ```
+
+### Liên kết nhóm với lớp
+
+Thêm bot vào nhóm Zalo → Cài đặt lớp → **Bot Zalo** → *Tạo mã liên kết* (hạn 15 phút) → gõ `/link MÃ` trong nhóm
+(có thể cần `@Tên bot /link MÃ`). Lệnh khác: `/kiemtra`, `/chuabai`, `/huy`, `/help` — lệnh phải đứng đầu tin.
+
+### Bảng
+
+`zalo_configs` (lớp ↔ nhóm, cờ nhắc, lỗi gửi gần nhất), `zalo_link_codes`, `class_schedule_slots` (thứ ISO 1=T2…7=CN, giờ VN),
+`zalo_reminder_log`. RLS bật, chỉ Edge Function (service role) đọc/ghi; RPC `fn_zalo_link_class` chỉ cấp cho `service_role`.
+
 ## Edge Functions & API Documentation
 
 All responses follow a consistent format:

@@ -820,6 +820,13 @@ export const api = {
   getTelegramConfig: (classId) => request(`create-class?action=get-telegram-config&classId=${classId}`, { method: 'GET' }),
   updateTelegramConfig: (data) => request('create-class?action=update-telegram-config', { method: 'PUT', body: JSON.stringify(data) }),
   deleteTelegramConfig: (classId) => request(`create-class?action=delete-telegram-config&classId=${classId}`, { method: 'DELETE' }),
+  // Bot Zalo (spec 008): liên kết nhóm, bật/tắt nhắc, lịch học hằng tuần — chỉ ADMIN.
+  getClassZalo: (classId) => request(`class-zalo?classId=${encodeURIComponent(classId)}`, { method: 'GET' }),
+  createZaloLinkCode: (classId) => request('class-zalo?action=create-link-code', { method: 'POST', body: JSON.stringify({ classId }) }),
+  updateZaloSettings: (data) => request('class-zalo?action=update-settings', { method: 'PUT', body: JSON.stringify(data) }),
+  setClassSchedule: (classId, slots) => request('class-zalo?action=set-schedule', { method: 'PUT', body: JSON.stringify({ classId, slots }) }),
+  sendZaloTest: (classId) => request('class-zalo?action=send-test', { method: 'POST', body: JSON.stringify({ classId }) }),
+  unlinkZalo: (classId) => request(`class-zalo?action=unlink&classId=${encodeURIComponent(classId)}`, { method: 'DELETE' }),
   getQuestionBank: (params = '') => request(`question-bank${params ? (params.startsWith('?') ? params : `?${params}`) : ''}`, { method: 'GET' }),
   getQuestionBankStats: (params = '') => request(`question-bank?stats=true${params ? `&${params}` : ''}`, { method: 'GET' }),
   checkQuestionBankAvailability: (params = '') => request(`question-bank?action=check-availability${params ? `&${params}` : ''}`, { method: 'GET' }),

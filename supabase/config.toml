@@ -69,6 +69,9 @@ verify_jwt = false
 [functions.telegram-bot]
 verify_jwt = false
 
+[functions.zalo-bot]
+verify_jwt = false
+
 [functions.question-bank]
 verify_jwt = false
 
@@ -110,3 +113,6 @@ verify_jwt = false
 
 [functions.student-report-notes]
 verify_jwt = true
+
+[functions.zalo-reminders]
+verify_jwt = false
