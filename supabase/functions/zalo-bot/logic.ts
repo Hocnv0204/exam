@@ -1,6 +1,6 @@
 // Logic thuần cho Edge Function zalo-bot (tách khỏi Deno/HTTP để test trực tiếp bằng Node).
 
-export type ZaloCommandName = 'start' | 'link' | 'kiemtra' | 'chuabai' | 'huy' | 'help'
+export type ZaloCommandName = 'start' | 'link' | 'kiemtra' | 'chuabai' | 'huy' | 'help' | 'nhacbai' | 'nhaclich'
 
 export interface ParsedZaloCommand {
   name: ZaloCommandName
@@ -60,7 +60,7 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
 const VN_TIME_ZONE = 'Asia/Ho_Chi_Minh'
 // Lệnh phải đứng đầu tin; trong nhóm cho phép một @nhắc-tên-bot đứng trước (vd "@Bot Exam Edu /link ABC123").
 // Không nhận lệnh giữa câu ("nhắn /huy đi") để tránh huỷ liên kết ngoài ý muốn.
-const COMMAND_RE = /^\s*(?:@[^/\n]{1,60}?\s+)?\/(start|link|kiemtra|chuabai|huy|help)(?=\s|$)(?:\s+([\s\S]*))?$/i
+const COMMAND_RE = /^\s*(?:@[^/\n]{1,60}?\s+)?\/(start|link|kiemtra|chuabai|huy|help|nhacbai|nhaclich)(?=\s|$)(?:\s+([\s\S]*))?$/i
 
 /**
  * Tìm lệnh hợp lệ ở bất kỳ vị trí nào trong tin nhắn (hỗ trợ @TênBot ở đầu tin trong nhóm).
@@ -334,8 +334,12 @@ export function buildHelpText(): string {
     '📌 Các lệnh hỗ trợ:',
     '• /chuabai — Thống kê bài tập hạn 7 ngày qua/tới (chưa nộp, nộp muộn)',
     '• /kiemtra — Kiểm tra nhóm đang liên kết với lớp nào',
-    '• /huy — Huỷ liên kết Bot Zalo khỏi nhóm này',
     '• /help — Xem lại hướng dẫn',
+    '',
+    '👤 Chỉ người đã gõ /link (người quản lý bot trong nhóm):',
+    '• /nhacbai — Nhắc ngay các bài có hạn hôm nay, ngày mai, ngày kia (mỗi bài 1 tin)',
+    '• /nhaclich — Nhắc ngay buổi học sắp tới gần nhất',
+    '• /huy — Huỷ liên kết Bot Zalo khỏi nhóm này',
   ].join('\n')
 }
 
@@ -361,4 +365,15 @@ export function formatLinkResultMessage(status: string | null | undefined, class
     default:
       return '❌ Mã liên kết không hợp lệ hoặc không tồn tại. Admin vào Cài đặt lớp → Bot Zalo → Tạo mã, rồi gõ /link MÃ.'
   }
+}
+
+/** Người gửi có phải người quản lý bot (đã gõ /link) của cấu hình này không. */
+export function isGroupAdmin(cfg: { admin_zalo_user_id?: string | null }, fromId: string | null): boolean {
+  return Boolean(fromId && cfg.admin_zalo_user_id && cfg.admin_zalo_user_id === fromId)
+}
+
+export function buildNotAdminText(hasAdmin: boolean): string {
+  return hasAdmin
+    ? '⛔ Chỉ người đã liên kết bot (gõ /link) mới dùng được lệnh này.'
+    : '⚠️ Nhóm chưa có người quản lý bot. Admin vào Cài đặt lớp → Bot Zalo → Tạo mã mới, rồi gõ /link MÃ trong nhóm để trở thành người quản lý.'
 }

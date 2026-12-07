@@ -238,7 +238,10 @@ Bài mọi học sinh đã làm không được nhắc; mỗi mốc gửi một 
 ### Liên kết nhóm với lớp
 
 Thêm bot vào nhóm Zalo → Cài đặt lớp → **Bot Zalo** → *Tạo mã liên kết* (hạn 15 phút) → gõ `/link MÃ` trong nhóm
-(có thể cần `@Tên bot /link MÃ`). Lệnh khác: `/kiemtra`, `/chuabai`, `/huy`, `/help` — lệnh phải đứng đầu tin.
+(có thể cần `@Tên bot /link MÃ`). Người gõ `/link` thành **người quản lý bot** của nhóm.
+
+Lệnh (phải đứng đầu tin): `/kiemtra`, `/chuabai`, `/help` — ai cũng dùng được; `/nhacbai` (nhắc ngay các bài hạn trong 3 ngày, mỗi bài 1 tin),
+`/nhaclich` (nhắc ngay buổi học sắp tới), `/huy` — chỉ người quản lý bot.
 
 ### Bảng
 

@@ -127,3 +127,37 @@ test('homeworkWindow: từ bây giờ tới hết ngày kia giờ VN', () => {
 test('splitZaloText chia ≤ giới hạn, ưu tiên xuống dòng', () => {
   splitCheck()
 })
+
+test('formatRemaining', async () => {
+  const { formatRemaining } = await import('./zalo-reminders-logic-shim.mjs')
+  assert.equal(formatRemaining(30), '30 phút')
+  assert.equal(formatRemaining(60), '1 tiếng')
+  assert.equal(formatRemaining(135), '2 tiếng 15 phút')
+  assert.equal(formatRemaining(1440 + 180), '1 ngày 3 tiếng')
+})
+
+test('/nhacbai: mỗi bài hạn trong 3 ngày còn bạn chưa làm = 1 tin, không phụ thuộc giờ', async () => {
+  const { buildManualHomeworkReminders } = await import('./zalo-reminders-logic-shim.mjs')
+  const texts = buildManualHomeworkReminders({
+    now: vn('2026-12-07', '16:20'), classId: C1, className: 'Hóa 12', students, targets: [], appBaseUrl: 'https://app.test',
+    homeworks: [hw('h1', vn('2026-12-07', '21:00')), hw('h2', vn('2026-12-09', '08:00')), hw('old', vn('2026-12-07', '10:00')), hw('far', vn('2026-12-11', '08:00')), hw('other', vn('2026-12-08', '08:00'), { class_id: 'c2' })],
+    submissions: [{ homework_id: 'h2', student_id: 's1' }],
+  })
+  assert.equal(texts.length, 2)
+  assert.match(texts[0], /^@Tất cả .*\n.*Bài h1/)
+  assert.match(texts[1], /Bài h2[\s\S]*chưa làm \(1\/2\):\n1\. Trần Thị B/)
+})
+
+test('/nhaclich: buổi sắp tới gần nhất (bỏ buổi đã bắt đầu hôm nay, xét tuần sau)', async () => {
+  const { nextScheduleOccurrence, buildScheduleText } = await import('./zalo-reminders-logic-shim.mjs')
+  const slots = [
+    { id: 'a', class_id: C1, weekday: 1, start_time: '08:00', end_time: null, note: null }, // T2 sáng: đã qua → T2 tuần sau
+    { id: 'b', class_id: C1, weekday: 3, start_time: '18:30', end_time: '20:00', note: null }, // T4
+    { id: 'x', class_id: 'c2', weekday: 1, start_time: '17:00', end_time: null, note: null },
+  ]
+  const next = nextScheduleOccurrence(slots, C1, vn('2026-12-07', '16:20'))
+  assert.deepEqual([next.slot.id, next.date, Math.round(next.minutesUntil)], ['b', '2026-12-09', 2 * 1440 + 130])
+  assert.match(buildScheduleText('Hóa 12', next.slot, next.date, next.minutesUntil), /lúc 18:30 — Thứ 4 09\/12\/2026[\s\S]*còn khoảng 2 ngày 2 tiếng/)
+  assert.deepEqual(nextScheduleOccurrence([slots[0]], C1, vn('2026-12-07', '16:20')).date, '2026-12-14')
+  assert.equal(nextScheduleOccurrence([], C1, vn('2026-12-07', '16:20')), null)
+})

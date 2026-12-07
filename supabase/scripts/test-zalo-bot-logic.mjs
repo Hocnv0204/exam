@@ -226,3 +226,17 @@ test('helpers: thông điệp /link, /help và nhóm chưa liên kết', () => {
   assert.match(buildHelpText(), /\/link MÃ/)
   assert.match(buildUnlinkedGuideText(), /Cài đặt lớp → Bot Zalo → Tạo mã/)
 })
+
+test('Lệnh nhắc thủ công + quyền người quản lý', async () => {
+  const { parseZaloCommand, isGroupAdmin, buildNotAdminText, buildHelpText } = await import('../functions/zalo-bot/logic.ts')
+  assert.equal(parseZaloCommand('/nhacbai').name, 'nhacbai')
+  assert.equal(parseZaloCommand('@Bot Exam Edu /nhaclich').name, 'nhaclich')
+  assert.equal(parseZaloCommand('ai /nhacbai giúp'), null)
+  assert.equal(isGroupAdmin({ admin_zalo_user_id: 'u1' }, 'u1'), true)
+  assert.equal(isGroupAdmin({ admin_zalo_user_id: 'u1' }, 'u2'), false)
+  assert.equal(isGroupAdmin({ admin_zalo_user_id: null }, 'u1'), false)
+  assert.equal(isGroupAdmin({ admin_zalo_user_id: 'u1' }, null), false)
+  assert.match(buildNotAdminText(true), /Chỉ người đã liên kết/)
+  assert.match(buildNotAdminText(false), /gõ \/link MÃ/)
+  assert.match(buildHelpText(), /\/nhacbai[\s\S]*\/nhaclich[\s\S]*\/huy/)
+})

@@ -143,12 +143,66 @@ export function buildScheduleText(className: string, slot: ScheduleSlot, dateStr
   const lines = [
     `${MENTION_ALL} 📚 Mọi người có lịch học vào lúc ${start} — ${WEEKDAY_LABEL[slot.weekday] || ''} ${d}/${m}/${y}`,
     `🏫 Lớp: ${oneLine(className, 120)}`,
-    `⏰ ${start}${end ? `–${end}` : ''} (còn khoảng ${minutesBefore >= 60 ? '1 tiếng' : `${minutesBefore} phút`})`,
+    `⏰ ${start}${end ? `–${end}` : ''} (còn khoảng ${formatRemaining(minutesBefore)})`,
   ]
   const note = oneLine(slot.note)
   if (note) lines.push(`📝 ${note}`)
   lines.push('Các bạn chuẩn bị và vào lớp đúng giờ nhé!')
   return lines.join('\n')
+}
+
+/** "45 phút", "1 tiếng", "2 tiếng 15 phút", "1 ngày 3 tiếng". */
+export function formatRemaining(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes))
+  if (m < 60) return `${m} phút`
+  const days = Math.floor(m / 1440)
+  const hours = Math.floor((m % 1440) / 60)
+  const mins = m % 60
+  if (days > 0) return `${days} ngày${hours ? ` ${hours} tiếng` : ''}`
+  return `${hours} tiếng${mins ? ` ${mins} phút` : ''}`
+}
+
+/** Lệnh /nhacbai: tin nhắc từng bài (giống tin tự động) cho 1 lớp, không ghi nhật ký chống trùng. */
+export function buildManualHomeworkReminders(input: {
+  now: Date
+  classId: string
+  className: string
+  homeworks: Homework[]
+  students: ClassStudent[]
+  submissions: Submission[]
+  targets: Target[]
+  appBaseUrl?: string
+}): string[] {
+  const now = input.now.getTime()
+  const today = vnParts(input.now).date
+  const rangeEnd = vnInstant(addDays(today, HOMEWORK_DAYS_AHEAD))
+  const base = input.appBaseUrl || 'https://exam-oex4.vercel.app'
+  return input.homeworks
+    .filter((h) => h.class_id === input.classId && h.deadline && Number.isFinite(Date.parse(h.deadline)))
+    .filter((h) => Date.parse(h.deadline) > now && Date.parse(h.deadline) < rangeEnd)
+    .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline) || a.id.localeCompare(b.id))
+    .map((hw) => ({ hw, ...missingStudents(hw, input) }))
+    .filter((x) => x.missing.length > 0)
+    .map(({ hw, missing, total }) => buildHomeworkText(input.className, hw, missing, total, base, today))
+}
+
+/** Lệnh /nhaclich: buổi học sắp tới gần nhất (trong 7 ngày, chưa bắt đầu) của 1 lớp. */
+export function nextScheduleOccurrence(slots: ScheduleSlot[], classId: string, now: Date): { slot: ScheduleSlot; date: string; minutesUntil: number } | null {
+  const today = vnParts(now).date
+  let best: { slot: ScheduleSlot; date: string; minutesUntil: number } | null = null
+  for (const slot of slots) {
+    if (slot.class_id !== classId || !hhmm(slot.start_time)) continue
+    for (let i = 0; i <= 7; i++) {
+      const day = addDays(today, i)
+      if (vnParts(new Date(vnInstant(day, '12:00'))).weekday !== slot.weekday) continue
+      const start = vnInstant(day, hhmm(slot.start_time))
+      if (start <= now.getTime()) continue
+      const minutesUntil = (start - now.getTime()) / MIN
+      if (!best || minutesUntil < best.minutesUntil) best = { slot, date: day, minutesUntil }
+      break
+    }
+  }
+  return best
 }
 
 /** Mốc nhắc bài tập đang mở (trong 30 phút sau 07:00/12:00/20:00), hoặc null. */

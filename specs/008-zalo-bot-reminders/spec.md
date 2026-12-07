@@ -93,3 +93,12 @@ Lệnh nhận ở bất kỳ vị trí trong tin (nhóm có thể yêu cầu @bo
   (tránh "nhắn /huy đi" huỷ liên kết), chuyển truy vấn job sang `fetchAllRows` (giới hạn 1.000 dòng).
 - Review chéo model free `deepseek-v4.1-flash-free`: hết 20 phút không ra kết luận → bỏ; Claude tự review quyền/secret/chống trùng.
 - Chưa kiểm: hành vi thật của bot trong nhóm Zalo (nhận lệnh trong nhóm, "@Tất cả" có thành thẻ không), pg_cron/Vault trên cloud.
+
+## Bổ sung: lệnh nhắc thủ công (2026-12-07, người dùng chốt)
+- `/nhacbai`: gửi ngay tin nhắc từng bài (cùng mẫu tin tự động: bài hạn hôm nay/ngày mai/ngày kia, chưa qua hạn, còn bạn chưa làm); không ghi `zalo_reminder_log`.
+- `/nhaclich`: gửi ngay tin nhắc buổi học sắp tới gần nhất trong 7 ngày (theo lịch hằng tuần), "còn khoảng …".
+- Quyền: chỉ **người đã gõ `/link`** (lưu `zalo_configs.admin_zalo_user_id/admin_zalo_name` từ `message.from`) dùng được `/nhacbai`, `/nhaclich`, `/huy`.
+  Liên kết lại bằng mã mới để đổi người quản lý. Lớp liên kết trước bổ sung này phải `/link` lại một lần.
+- Migration `20261207010000_zalo_group_admin.sql`: thêm 2 cột, thay `fn_zalo_link_class` 3 tham số bằng bản 5 tham số (thêm người gõ lệnh, bắt buộc).
+- Kiểm thử: test Node (lệnh, quyền, buổi kế tiếp, tin thủ công) + PGlite; review chỉ đọc Gemini `gemini-4-hydrogen-medium --mode plan`: không lỗi quyền,
+  lưu ý khoảng lệch vài giây giữa migration và deploy `zalo-bot` (chấp nhận, deploy liền nhau).

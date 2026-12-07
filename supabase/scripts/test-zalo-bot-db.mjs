@@ -19,15 +19,18 @@ await db.exec(`
   INSERT INTO public.classes VALUES ('00000000-0000-0000-0000-0000000000c1', 'Hóa 12'), ('00000000-0000-0000-0000-0000000000c2', 'Lý 11');
 `)
 const sql = readFileSync(new URL('../migrations/20261207000000_zalo_bot_reminders.sql', import.meta.url), 'utf8')
+const sqlAdmin = readFileSync(new URL('../migrations/20261207010000_zalo_group_admin.sql', import.meta.url), 'utf8')
 await db.exec(sql)
-await db.exec(sql) // chạy lại an toàn
+await db.exec(sqlAdmin)
+await db.exec(sql) // chạy lại an toàn (tạo lại bản 3 tham số)
+await db.exec(sqlAdmin) // … rồi bản bổ sung xoá nó đi
 console.log('✓ migration idempotent')
 
 const C1 = '00000000-0000-0000-0000-0000000000c1'
 const C2 = '00000000-0000-0000-0000-0000000000c2'
 const ADMIN = '00000000-0000-0000-0000-0000000000a1'
-const link = async (code, chat = 'g1', title = 'Nhóm Hóa') =>
-  (await db.query('SELECT * FROM public.fn_zalo_link_class($1, $2, $3)', [code, chat, title])).rows[0]
+const link = async (code, chat = 'g1', title = 'Nhóm Hóa', adminId = 'zu1', adminName = 'Thầy Học') =>
+  (await db.query('SELECT * FROM public.fn_zalo_link_class($1, $2, $3, $4, $5)', [code, chat, title, adminId, adminName])).rows[0]
 const fails = async (q, params, pattern) => {
   await assert.rejects(() => db.query(q, params), pattern)
 }
@@ -42,6 +45,8 @@ await db.query(`INSERT INTO public.zalo_link_codes (code, class_id, created_by, 
 assert.equal((await link('xyz')).status, 'INVALID')
 assert.equal((await link('NOPE12')).status, 'INVALID')
 assert.equal((await link('ABC234', '  ')).status, 'INVALID')
+assert.equal((await link('ABC234', 'g1', 't', '  ')).status, 'INVALID') // thiếu người gõ lệnh
+assert.equal((await db.query(`SELECT count(*)::int AS n FROM pg_proc WHERE proname = 'fn_zalo_link_class'`)).rows[0].n, 1) // chỉ còn bản 5 tham số
 assert.equal((await link('OLD999')).status, 'EXPIRED')
 const ok = await link(' abc234 ')
 assert.deepEqual([ok.status, ok.class_id, ok.class_name], ['OK', C1, 'Hóa 12'])
@@ -50,15 +55,16 @@ let cfg = (await db.query('SELECT * FROM public.zalo_configs WHERE class_id = $1
 assert.equal(cfg.chat_id, 'g1')
 assert.equal(cfg.chat_title, 'Nhóm Hóa')
 assert.equal(cfg.linked_by, ADMIN)
+assert.deepEqual([cfg.admin_zalo_user_id, cfg.admin_zalo_name], ['zu1', 'Thầy Học'])
 assert.deepEqual([cfg.is_enabled, cfg.remind_homework, cfg.remind_schedule], [true, true, true])
 console.log('✓ fn_zalo_link_class statuses')
 
 // Liên kết lại (nhóm khác) cập nhật bản cũ, xoá lỗi, bật lại; mã khác chưa dùng của lớp bị xoá.
 await db.query(`UPDATE public.zalo_configs SET is_enabled = false, last_error = 'x', last_error_at = NOW() WHERE class_id = $1`, [C1])
 await db.query(`INSERT INTO public.zalo_link_codes (code, class_id, expires_at) VALUES ('NEW234', $1, NOW() + interval '5 minutes')`, [C1])
-assert.equal((await link('NEW234', 'g2', '')).status, 'OK')
+assert.equal((await link('NEW234', 'g2', '', 'zu2', '')).status, 'OK')
 cfg = (await db.query('SELECT * FROM public.zalo_configs WHERE class_id = $1', [C1])).rows[0]
-assert.deepEqual([cfg.chat_id, cfg.chat_title, cfg.is_enabled, cfg.last_error], ['g2', null, true, null])
+assert.deepEqual([cfg.chat_id, cfg.chat_title, cfg.is_enabled, cfg.last_error, cfg.admin_zalo_user_id, cfg.admin_zalo_name], ['g2', null, true, null, 'zu2', null])
 assert.equal((await db.query('SELECT count(*)::int AS n FROM public.zalo_configs')).rows[0].n, 1)
 assert.equal((await link('LYA111', 'g2')).status, 'OK')
 assert.equal((await db.query(`SELECT count(*)::int AS n FROM public.zalo_link_codes WHERE code = 'LYB222'`)).rows[0].n, 0)
@@ -80,7 +86,7 @@ console.log('✓ constraints')
 for (const role of ['anon', 'authenticated']) {
   await db.exec(`SET ROLE ${role}`)
   await fails('SELECT * FROM public.zalo_configs', [], /permission denied/)
-  await fails(`SELECT * FROM public.fn_zalo_link_class('ABC234', 'g', 't')`, [], /permission denied/)
+  await fails(`SELECT * FROM public.fn_zalo_link_class('ABC234', 'g', 't', 'u', 'n')`, [], /permission denied/)
   await db.exec('RESET ROLE')
 }
 const rls = (await db.query(`SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('zalo_configs','zalo_link_codes','class_schedule_slots','zalo_reminder_log')`)).rows
