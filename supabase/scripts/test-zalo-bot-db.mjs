@@ -176,4 +176,15 @@ const defs = (await db.query(`SELECT proname, prosecdef, proconfig FROM pg_proc 
 assert.equal(defs.length, 4)
 assert.ok(defs.every((d) => d.prosecdef && String(d.proconfig).includes('search_path=public')))
 console.log('✓ multi-bot privileges')
+
+// ===== Thông báo bài mới (20261209000000) =====
+const sqlNotice = readFileSync(new URL('../migrations/20261209000000_zalo_new_homework_notice.sql', import.meta.url), 'utf8')
+await db.exec(sqlNotice)
+await db.exec(sqlNotice)
+assert.equal((await db.query('SELECT notify_new_homework FROM public.zalo_configs LIMIT 1')).rows[0].notify_new_homework, true)
+await db.query(`INSERT INTO public.zalo_reminder_log (kind, ref_key, chat_id) VALUES ('HW_NEW', 'hw-1', 'g9')`)
+assert.equal((await db.query(`INSERT INTO public.zalo_reminder_log (kind, ref_key, chat_id) VALUES ('HW_NEW', 'hw-1', 'g9') ON CONFLICT (kind, ref_key, chat_id) DO NOTHING RETURNING id`)).rows.length, 0)
+await db.query(`INSERT INTO public.zalo_reminder_log (kind, ref_key, chat_id) VALUES ('SCHEDULE_30', 's:1', 'g9')`)
+await fails(`INSERT INTO public.zalo_reminder_log (kind, ref_key, chat_id) VALUES ('HW_EVE', 'x', 'g9')`, [], /check/i)
+console.log('✓ new-homework notice column + HW_NEW kind')
 console.log('ALL OK')

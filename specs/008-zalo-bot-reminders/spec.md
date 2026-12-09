@@ -148,3 +148,9 @@ Lý do: Zalo giới hạn 1 bot tối đa 3 nhóm. Người dùng chọn: **admi
 - Review chỉ đọc Gemini `gemini-4-hydrogen-medium --mode plan`: không phát hiện lỗi thật.
 - Cutover: migration → bot hiện tại vào Vault (secret webhook mới) + gán `bot_id` cho lớp đã liên kết → deploy 4 function → setWebhook `?bot=<id>` (webhook.ok).
   Biến môi trường `ZALO_BOT_TOKEN` / `ZALO_WEBHOOK_SECRET` không còn được dùng (giữ lại, có thể xoá sau).
+
+## Bổ sung 3: thông báo bài mới qua bot Zalo (2026-12-09) — ĐÃ DEPLOY
+- Người dùng chốt: chỉ khi có **bài mới** (tạo đã công bố, nháp → công bố, giao thêm cho lớp); mỗi bài 1 lần / nhóm; công tắc `notify_new_homework`
+  theo lớp, mặc định bật. Telegram giữ nguyên trạng thái tắt (commit 1083ac1).
+- `create-homework/zalo-notify.ts` (chạy nền `EdgeRuntime.waitUntil`, gửi bằng bot của nhóm, claim `HW_NEW` = homework_id); job dọn nhật ký bỏ qua `HW_NEW`.
+- Migration `20261209000000_zalo_new_homework_notice.sql`. Test: Node 6 (sự kiện, nội dung, không gửi khi tắt/bot tắt/lưu trữ/đã gửi, lỗi tạm thời bỏ claim) + PGlite.

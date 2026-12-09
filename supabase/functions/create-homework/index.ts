@@ -15,6 +15,7 @@ import {
   syncHomeworkQuestionsToConstantBank,
 } from './auto-bank-sync.ts'
 import { loadClassHomeworkProgress } from './class-progress.ts'
+import { scheduleNewHomeworkZalo } from './zalo-notify.ts'
 import { parseDeadlineRange } from './deadline-range.ts'
 import { fetchAllRows, fetchAllRowsInChunks, isFetchAllRowsError } from '../../shared/fetch-all-rows.ts'
 
@@ -838,6 +839,7 @@ serve(async (req: Request) => {
         }
       }
 
+      scheduleNewHomeworkZalo(serviceRoleClient, homework)
       return jsonResponse(
         {
           homework,
@@ -1094,6 +1096,7 @@ serve(async (req: Request) => {
             }
           }
 
+          scheduleNewHomeworkZalo(serviceRoleClient, newHw)
           return {
             classId: targetClassId,
             homeworkId: newHw.id,
@@ -1386,6 +1389,7 @@ serve(async (req: Request) => {
         }
       }
 
+      scheduleNewHomeworkZalo(serviceRoleClient, updatedHomework, previousHomework)
       return jsonResponse({
         homework: updatedHomework,
         autoBankSync,

@@ -30,7 +30,8 @@ const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 
 export const ZALO_REMINDER_SWITCHES = [
   { key: 'remindHomework', label: 'Nhắc bài tập đến hạn (07:00, 12:00, 20:00 — bài hạn trong 3 ngày)' },
-  { key: 'remindSchedule', label: 'Nhắc lịch học (trước 1 tiếng và 30 phút)' }
+  { key: 'remindSchedule', label: 'Nhắc lịch học (trước 1 tiếng và 30 phút)' },
+  { key: 'notifyNewHomework', label: 'Thông báo khi có bài mới (mỗi bài 1 lần)' }
 ]
 
 export function buildLinkCommand(code) {

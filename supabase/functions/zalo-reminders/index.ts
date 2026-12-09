@@ -110,7 +110,7 @@ serve(async (req: Request) => {
     }
 
     // Dọn nhật ký cũ (không chặn kết quả nếu lỗi).
-    await svc.from('zalo_reminder_log').delete().lt('sent_at', new Date(now.getTime() - LOG_KEEP_DAYS * 86400_000).toISOString())
+    await svc.from('zalo_reminder_log').delete().neq('kind', 'HW_NEW').lt('sent_at', new Date(now.getTime() - LOG_KEEP_DAYS * 86400_000).toISOString())
 
     return jsonResponse({ sent, skipped, errors })
   } catch (e) {

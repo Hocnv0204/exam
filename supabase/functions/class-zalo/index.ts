@@ -13,7 +13,7 @@ import {
 } from './logic.ts'
 
 const CONFIG_SELECT =
-  'chat_title, is_enabled, remind_homework, remind_schedule, last_error, last_error_at, updated_at, bot_id, zalo_bots(id, display_name, account_name, is_active)'
+  'chat_title, is_enabled, remind_homework, remind_schedule, notify_new_homework, last_error, last_error_at, updated_at, bot_id, zalo_bots(id, display_name, account_name, is_active)'
 
 const LINK_CODE_TTL_MS = 15 * 60 * 1000
 const MAX_CODE_INSERT_ATTEMPTS = 5
@@ -255,6 +255,7 @@ serve(async (req: Request) => {
         if (validation.patch.isEnabled !== undefined) dbPatch.is_enabled = validation.patch.isEnabled
         if (validation.patch.remindHomework !== undefined) dbPatch.remind_homework = validation.patch.remindHomework
         if (validation.patch.remindSchedule !== undefined) dbPatch.remind_schedule = validation.patch.remindSchedule
+        if (validation.patch.notifyNewHomework !== undefined) dbPatch.notify_new_homework = validation.patch.notifyNewHomework
 
         const { data: updatedRow, error: updateErr } = await serviceRoleClient
           .from('zalo_configs')

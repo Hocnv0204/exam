@@ -175,6 +175,7 @@ test('mapConfig maps fields to camelCase without exposing chat_id', () => {
     lastError: 'Zalo 403',
     lastErrorAt: '2026-12-07T10:00:00Z',
     updatedAt: '2026-12-07T10:05:00Z',
+    notifyNewHomework: true,
     bot: null,
   })
   assert.equal('chat_id' in dto, false)
@@ -225,4 +226,14 @@ test('mapConfig.bot: chỉ id/tên/trạng thái, không lộ secret; bot bị x
   assert.equal(mapConfigBot(null), null)
   assert.equal(mapConfig({ is_enabled: true, zalo_bots: null }).bot, null)
   assert.ok(!JSON.stringify(mapConfig({ is_enabled: true, chat_id: 'g', zalo_bots: { id: 'b', token_secret_id: 's' } })).includes('secret'))
+})
+
+test('notifyNewHomework: nhận trong patch, mặc định true khi thiếu cột', async () => {
+  const { validateSettingsPatch, mapConfig } = await import('../functions/class-zalo/logic.ts')
+  const r = validateSettingsPatch({ notifyNewHomework: false })
+  assert.equal(r.ok, true)
+  assert.equal(r.patch.notifyNewHomework, false)
+  assert.equal(validateSettingsPatch({ notifyNewHomework: 'no' }).ok, false)
+  assert.equal(mapConfig({ is_enabled: true }).notifyNewHomework, true)
+  assert.equal(mapConfig({ is_enabled: true, notify_new_homework: false }).notifyNewHomework, false)
 })
