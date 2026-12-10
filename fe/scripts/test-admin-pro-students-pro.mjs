@@ -43,10 +43,13 @@ const {
 function fixture() {
   state.token = 'admin-token'
   state.user = { id: 'admin-1', role: 'ADMIN', fullName: 'Quản trị viên' }
-  state.classes = [{ id: 'c1', name: 'Toán 12', tuitionFee: 120000 }]
+  state.classes = [
+    { id: 'c1', name: 'Toán 12', tuitionFee: 120000 },
+    { id: 'c2', name: 'Hóa 12', tuitionFee: 150000 }
+  ]
   state.students = [{
     id: 's1', fullName: 'Nguyễn Minh Anh', username: 'minhanh', studentCode: 'HS001',
-    classId: 'c1', classIds: ['c1'], className: 'Toán 12', balance: -50000,
+    classId: 'c1', classIds: ['c1', 'c2'], className: 'Toán 12, Hóa 12', balance: -50000,
     status: 'Hoạt động', createdAt: '10/11/2026'
   }]
 }
@@ -136,12 +139,25 @@ test('(b) Pro có bố cục mới và tập hook chức năng là superset clas
   window.location.hash = '#student-details?studentId=s1&classId=c1'
   const proDetail = renderStudentDetailsView()
   assert.match(proDetail, /ap-profile-card/)
-  assert.match(proDetail, /ap-detail-summary/)
+  assert.match(proDetail, /ap-detail-overview/)
+  assert.match(proDetail, /ap-period-filter/)
+  assert.match(proDetail, /ap-detail-kpis/)
+  assert.match(proDetail, /ap-charts-row/)
+  assert.match(proDetail, /ap-lists-row/)
   assert.match(proDetail, /ap-schedule-card/)
   assert.match(proDetail, /ap-homework-card/)
+  assert.match(proDetail, /student-transactions-section/)
   assert.match(proDetail, /detail-add-balance-btn/)
+  assert.match(proDetail, /detail-edit-balance-btn/)
   assert.match(proDetail, /detail-toggle-lock-btn/)
+  assert.match(proDetail, /details-class-selector/)
   assertSuperset(hooks(proDetail), hooks(classicDetail))
+
+  // Escape dữ liệu động khi tên học sinh/lớp chứa HTML.
+  state.students[0].fullName = '<script>alert(1)</script>'
+  const escapedDetail = renderStudentDetailsView()
+  assert.doesNotMatch(escapedDetail, /<script>alert\(1\)<\/script>/)
+  assert.match(escapedDetail, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/)
 })
 
 test('(c) bind trên DOM Pro tối thiểu không ném lỗi', () => {

@@ -3,13 +3,15 @@ import { renderNavbar } from '../components/navbar.js'
 import { state } from '../state.js'
 import { api } from '../api.js'
 import { showToast } from '../components/toast.js'
-import { mochiConfirm } from '../components/mochi-dialog.js'
 import { isAdminProUI } from '../ui-flag.js'
-import { showAddBalanceModal, showEditBalanceModal } from './student-mgmt.js'
+import { escapeHtml } from '../utils/download-helper.js'
+import { renderProStudentDetailsView, bindProStudentDetailsEvents } from './student-details-pro.js'
 
 if (typeof document !== 'undefined' && document.head) { import('../../css/admin-pro/pages/students-pro.css') }
 
 let selectedSessionDates = new Map()
+
+export { renderProStudentDetailsView }
 
 export function renderStudentDetailsView() {
   return isAdminProUI() ? renderProStudentDetailsView() : renderClassicStudentDetailsView()
@@ -216,99 +218,11 @@ export function renderClassicStudentDetailsView() {
   `
 }
 
-export function renderProStudentDetailsView() {
-  const hashUrl = window.location.hash.replace('#', '')
-  const [, queryString] = hashUrl.split('?')
-  const params = new URLSearchParams(queryString || '')
-  const studentId = params.get('studentId')
-  const student = (state.students || []).find(s => s.id === studentId)
-
-  if (!student) return renderProDetailsError('Không tìm thấy thông tin học sinh!')
-
-  const studentClassIds = student.classIds || (student.classId ? [student.classId] : [])
-  const classId = params.get('classId') || studentClassIds[0]
-  const currentClass = (state.classes || []).find(c => c.id === classId)
-  if (!currentClass) return renderProDetailsError('Không tìm thấy thông tin lớp học!')
-
-  const studentClasses = (state.classes || []).filter(c => studentClassIds.includes(c.id))
-  const now = new Date()
-  const pad = n => String(n).padStart(2, '0')
-  const defaultMonth = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`
-  const defaultReportTo = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-  const defaultReportFrom = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`
-  const fullName = escapeDetailsHtml(student.fullName || 'Học sinh')
-  const username = escapeDetailsHtml(student.username || '')
-  const initials = student.fullName ? student.fullName.split(' ').filter(Boolean).map(word => word[0]).join('').slice(0, 2).toUpperCase() : 'HS'
-  const isLocked = Boolean(student.isLocked) || student.status === 'Tạm khóa'
-  const balance = Number(student.balance || 0)
-  const classSelectorHTML = studentClasses.length > 1
-    ? `<label class="ap-detail-class-picker" for="details-class-selector"><span>Chọn lớp</span><select id="details-class-selector" class="form-input">${studentClasses.map(c => `<option value="${escapeDetailsHtml(c.id)}" ${c.id === classId ? 'selected' : ''}>${escapeDetailsHtml(c.name)}</option>`).join('')}</select></label>`
-    : `<div class="ap-detail-class-picker"><span>Lớp đang học</span><strong>${escapeDetailsHtml(currentClass.name)}</strong></div>`
-
-  return `
-    <div class="app-layout admin-dark" id="student-details" data-route="student-details" data-role="ADMIN">
-      ${renderSidebar('students')}
-      <div class="main-content">
-        ${renderNavbar('Nền tảng / Chi tiết học sinh')}
-        <main class="content-body ap-student-detail-page">
-          <header class="ap-detail-heading">
-            <div><p class="ap-eyebrow">Hồ sơ học sinh</p><h1>Chi tiết học sinh</h1><p>Hồ sơ, lịch học, học phí và kết quả trong lớp đang chọn.</p></div>
-            <a href="#class-details?classId=${encodeURIComponent(classId)}" class="btn-secondary"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Quay lại lớp học</a>
-          </header>
-
-          <section class="ap-profile-card">
-            <div class="ap-profile-main"><span class="ap-profile-avatar">${escapeDetailsHtml(initials)}</span><div><span id="detail-profile-status" class="ap-status-chip ${isLocked ? 'is-locked' : 'is-active'}">${isLocked ? 'Tạm khóa' : escapeDetailsHtml(student.status || 'Hoạt động')}</span><h2>${fullName}</h2><p>@${username} · ${escapeDetailsHtml(currentClass.name)}</p></div></div>
-            <button id="open-progress-report-shortcut" class="btn-primary ap-primary-action" type="button"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Xem báo cáo tiến độ</button>
-          </section>
-
-          <section class="ap-detail-summary" aria-label="Thông tin tài chính và tài khoản">
-            <article class="ap-balance-card"><span>Số dư</span><strong id="detail-balance-display" class="${balance < 0 ? 'is-negative' : 'is-positive'}">${balance.toLocaleString('vi-VN')} đ</strong><div class="ap-card-actions"><button id="detail-add-balance-btn" class="btn-primary" type="button"><i class="fa-solid fa-wallet" aria-hidden="true"></i> Nạp tiền</button><button id="detail-edit-balance-btn" class="btn-secondary" type="button"><i class="fa-solid fa-pen" aria-hidden="true"></i> Sửa số dư</button></div></article>
-            <article><span>Học phí quy định</span><strong>${Number(currentClass.tuitionFee || 0).toLocaleString('vi-VN')} đ</strong><p>Mỗi buổi học</p></article>
-            <article><span>Trạng thái tài khoản</span><strong id="detail-account-status">${isLocked ? 'Đang tạm khóa' : 'Đang hoạt động'}</strong><button id="detail-toggle-lock-btn" class="${isLocked ? 'btn-secondary' : 'ap-warning-action'}" data-id="${escapeDetailsHtml(student.id)}" data-name="${fullName}" data-locked="${isLocked}" type="button"><i class="fa-solid ${isLocked ? 'fa-lock-open' : 'fa-lock'}" aria-hidden="true"></i> ${isLocked ? 'Mở khóa tài khoản' : 'Tạm khóa tài khoản'}</button></article>
-          </section>
-
-          <section class="ap-learning-layout">
-            <article class="ap-detail-card ap-class-card">
-              <h2>Lớp đang học</h2>
-              ${classSelectorHTML}
-              <div class="ap-class-note"><strong>Lịch học cá nhân</strong><span id="sessions-count-display">0 Buổi</span><small>Lịch học được phân bổ trong tháng đang chọn.</small></div>
-              <div class="ap-tuition-inline"><span>Học phí trong tháng</span><strong id="tuition-amount-display">0 VND</strong><small id="tuition-formula-display">0 buổi × 0 VND/buổi</small></div>
-            </article>
-
-            <article class="ap-detail-card ap-schedule-card">
-              <div class="ap-card-heading"><div><p class="ap-eyebrow">Điểm danh & học phí</p><h2>Lịch học trong tháng</h2></div><input type="month" id="details-month-picker" class="form-input" value="${defaultMonth}"></div>
-              <div id="student-calendar-grid-container"><div class="ap-loading-state"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i><span>Đang tải lịch học…</span></div></div>
-              <div class="ap-save-row"><button class="btn-primary" id="save-student-sessions-btn" type="button"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Lưu lịch học học sinh</button></div>
-            </article>
-          </section>
-
-          <section class="ap-detail-card ap-homework-card">
-            <div class="ap-card-heading"><div><p class="ap-eyebrow">Kết quả học tập</p><h2>Bài nộp và bài tập</h2></div></div>
-            <div id="student-homework-stats-container"><div class="ap-loading-state"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i><span>Đang tải thống kê bài tập…</span></div></div>
-          </section>
-
-          <section class="ap-detail-lower-grid">
-            <article class="ap-detail-card ap-report-card">
-              <h2>Báo cáo tiến bộ học tập</h2><p>Tổng hợp KPI, xu hướng điểm và phân tích theo chương trong một khoảng ngày.</p>
-              <div class="report-launch-bar"><div class="report-launch-fields"><label class="report-launch-field" for="report-from-date"><span>Từ ngày</span><input type="date" id="report-from-date" class="form-input" value="${defaultReportFrom}"></label><label class="report-launch-field" for="report-to-date"><span>Đến ngày</span><input type="date" id="report-to-date" class="form-input" value="${defaultReportTo}"></label><button id="open-progress-report-btn" class="btn-primary" type="button"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Mở báo cáo</button></div><p id="report-input-error" class="report-inline-error" role="alert" style="display:none;"></p></div>
-            </article>
-            <article class="ap-detail-card ap-weak-card"><h2>Điểm yếu theo chương</h2><p>Các chương học sinh làm sai nhiều nhất trong lớp hiện tại.</p><div id="student-weak-topics-container"><div class="ap-loading-state"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i><span>Đang phân tích kết quả…</span></div></div></article>
-          </section>
-        </main>
-      </div>
-    </div>
-  `
-}
-
-function renderProDetailsError(message) {
-  return `<div class="app-layout admin-dark" id="student-details" data-route="student-details" data-role="ADMIN">${renderSidebar('students')}<div class="main-content">${renderNavbar('Nền tảng / Chi tiết học sinh')}<main class="content-body ap-student-detail-page"><section class="ap-detail-error" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><h1>${escapeDetailsHtml(message)}</h1><a href="#students" class="btn-primary">Quay lại danh sách học sinh</a></section></main></div></div>`
-}
-
-function escapeDetailsHtml(value) {
-  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;')
-}
-
 export function bindStudentDetailsEvents() {
+  if (isAdminProUI()) {
+    return bindProStudentDetailsEvents({ loadMonthlySchedule, saveMonthlySessions })
+  }
+
   bindSidebarEvents()
 
   const hashUrl = window.location.hash.replace('#', '')
@@ -318,64 +232,6 @@ export function bindStudentDetailsEvents() {
   const student = state.students.find(s => s.id === studentId)
   const studentClassIds = student?.classIds || (student?.classId ? [student.classId] : [])
   const classId = params.get('classId') || studentClassIds[0]
-
-  const addBalanceBtn = document.getElementById('detail-add-balance-btn')
-  if (addBalanceBtn && studentId) {
-    addBalanceBtn.onclick = () => showAddBalanceModal(studentId, {
-      onSuccess: (_, result) => {
-        const balanceDisplay = document.getElementById('detail-balance-display')
-        if (!balanceDisplay || !Number.isFinite(Number(result?.balance))) return
-        const balance = Number(result.balance)
-        balanceDisplay.textContent = `${balance.toLocaleString('vi-VN')} đ`
-        balanceDisplay.className = balance < 0 ? 'is-negative' : 'is-positive'
-      }
-    })
-  }
-
-  const editBalanceBtn = document.getElementById('detail-edit-balance-btn')
-  if (editBalanceBtn && studentId) editBalanceBtn.onclick = () => showEditBalanceModal(studentId)
-
-  const lockBtn = document.getElementById('detail-toggle-lock-btn')
-  if (lockBtn && student) {
-    lockBtn.onclick = async () => {
-      const currentlyLocked = lockBtn.getAttribute('data-locked') === 'true'
-      const nextLocked = !currentlyLocked
-      const action = nextLocked ? 'tạm khóa' : 'mở khóa'
-      // Cùng nội dung xác nhận với trang danh sách học sinh (nêu rõ hệ quả).
-      const lockMsg = nextLocked
-        ? `Tạm khóa tài khoản "${student.fullName}"?\nHọc sinh sẽ không đăng nhập được và chuyển sang Tạm nghỉ ở các lớp.`
-        : `Mở khóa tài khoản "${student.fullName}"?\nHọc sinh đăng nhập lại được và chuyển về Đang học.`
-      if (!(await mochiConfirm({
-        title: nextLocked ? 'Tạm khóa tài khoản?' : 'Mở khóa tài khoản?',
-        message: lockMsg,
-        confirmLabel: nextLocked ? 'Khóa tài khoản' : 'Mở khóa',
-        cancelLabel: 'Hủy',
-        tone: nextLocked ? 'danger' : 'primary'
-      }))) return
-      try {
-        showToast(`Đang ${action} tài khoản...`, 'info')
-        await api.setUserLock(studentId, nextLocked)
-        student.isLocked = nextLocked
-        student.status = nextLocked ? 'Tạm khóa' : 'Hoạt động'
-        lockBtn.setAttribute('data-locked', String(nextLocked))
-        lockBtn.className = nextLocked ? 'btn-secondary' : 'ap-warning-action'
-        lockBtn.innerHTML = `<i class="fa-solid ${nextLocked ? 'fa-lock-open' : 'fa-lock'}" aria-hidden="true"></i> ${nextLocked ? 'Mở khóa tài khoản' : 'Tạm khóa tài khoản'}`
-        const profileStatus = document.getElementById('detail-profile-status')
-        if (profileStatus) {
-          profileStatus.className = `ap-status-chip ${nextLocked ? 'is-locked' : 'is-active'}`
-          profileStatus.textContent = nextLocked ? 'Tạm khóa' : 'Hoạt động'
-        }
-        const accountStatus = document.getElementById('detail-account-status')
-        if (accountStatus) accountStatus.textContent = nextLocked ? 'Đang tạm khóa' : 'Đang hoạt động'
-        showToast(`Đã ${action} tài khoản "${student.fullName}"`, 'success')
-      } catch (err) {
-        showToast(`${nextLocked ? 'Tạm khóa' : 'Mở khóa'} thất bại: ${err.message}`, 'error')
-      }
-    }
-  }
-
-  const reportShortcut = document.getElementById('open-progress-report-shortcut')
-  if (reportShortcut) reportShortcut.onclick = () => document.getElementById('open-progress-report-btn')?.click()
 
   const monthPicker = document.getElementById('details-month-picker')
   if (monthPicker) {
@@ -387,28 +243,7 @@ export function bindStudentDetailsEvents() {
   // Save button click
   const saveBtn = document.getElementById('save-student-sessions-btn')
   if (saveBtn) {
-    saveBtn.onclick = async () => {
-      try {
-        const month = monthPicker.value
-        showToast('Đang lưu lịch học...', 'info')
-        
-        // Filter payload to only save sessions of the current month
-        const payloadDates = Array.from(selectedSessionDates.entries())
-          .filter(([date]) => typeof date === 'string' && date.startsWith(month))
-          .map(([date, val]) => ({
-            date,
-            isPaid: val.isPaid
-          }))
-        
-        await api.setStudentSessions(studentId, classId, payloadDates, month)
-        showToast('Đã cập nhật lịch học của học sinh thành công!', 'success')
-        
-        // Recalculate and reload UI
-        updateSummaryMetrics(currentClassTuitionFee())
-      } catch (e) {
-        showToast(`Lưu lịch học thất bại: ${e.message}`, 'error')
-      }
-    }
+    saveBtn.onclick = () => saveMonthlySessions(studentId, classId, monthPicker.value)
   }
 
   // Progress report launcher: validate dates then open report in a new tab
@@ -525,6 +360,167 @@ function currentClassTuitionFee() {
   return currentClass?.tuitionFee || 0
 }
 
+async function saveMonthlySessions(studentId, classId, month) {
+  try {
+    showToast('Đang lưu lịch học...', 'info')
+
+    // Filter payload to only save sessions of the current month
+    const payloadDates = Array.from(selectedSessionDates.entries())
+      .filter(([date]) => typeof date === 'string' && date.startsWith(month))
+      .map(([date, val]) => ({
+        date,
+        isPaid: val.isPaid
+      }))
+
+    await api.setStudentSessions(studentId, classId, payloadDates, month)
+    showToast('Đã cập nhật lịch học của học sinh thành công!', 'success')
+
+    // Recalculate and reload UI
+    updateSummaryMetrics(currentClassTuitionFee())
+  } catch (e) {
+    showToast(`Lưu lịch học thất bại: ${e.message}`, 'error')
+  }
+}
+
+function renderSessionCalendarGrid(gridContainer, month, sessions) {
+  selectedSessionDates = new Map((sessions || []).map(s => [s.sessionDate, { isPaid: s.isPaid === true || s.isPaid === 'true' }]))
+
+  const [year, m] = month.split('-').map(Number)
+  const totalDays = new Date(year, m, 0).getDate()
+
+  let daysHTML = `
+      <div style="font-size:12px; color:#64748b; margin-bottom:12px; display:flex; gap:16px; align-items:center; flex-wrap:wrap;">
+        <span><i class="fa-solid fa-circle-info"></i> Click để đổi trạng thái:</span>
+        <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:12px; height:12px; background:#ffffff; border:1px solid #e2e8f0; border-radius:3px;"></span> Trống</span>
+        <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:12px; height:12px; background:#fef3c7; border:1px solid #f59e0b; border-radius:3px;"></span> Chưa đóng tiền</span>
+        <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:12px; height:12px; background:#dcfce7; border:1px solid #10b981; border-radius:3px;"></span> Đã đóng tiền</span>
+      </div>
+      <div style="display:grid; grid-template-columns: repeat(7, 1fr); gap:8px;">
+    `
+
+  const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
+  weekdays.forEach(day => {
+    daysHTML += `<div style="text-align:center; font-weight:700; font-size:11px; color:#94a3b8; padding:6px 0;">${day}</div>`
+  })
+
+  let startDayIdx = new Date(year, m - 1, 1).getDay()
+  startDayIdx = startDayIdx === 0 ? 6 : startDayIdx - 1
+
+  for (let i = 0; i < startDayIdx; i++) {
+    daysHTML += `<div></div>`
+  }
+
+  for (let day = 1; day <= totalDays; day++) {
+    const dateStr = `${year}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+    const sessionData = selectedSessionDates.get(dateStr)
+    const isSelected = !!sessionData
+    const isPaid = sessionData ? sessionData.isPaid : false
+
+    let bgColor = '#ffffff'
+    let textColor = '#334155'
+    let border = '1px solid #e2e8f0'
+    let badgeHtml = ''
+
+    if (isSelected) {
+      if (isPaid) {
+        bgColor = '#dcfce7'
+        textColor = '#15803d'
+        border = '1px solid #10b981'
+        badgeHtml = '<span style="font-size: 9px; display: block; font-weight: 800; color: #16a34a; margin-top: 2px;"><i class="fa-solid fa-circle-check"></i> Đã đóng</span>'
+      } else {
+        bgColor = '#fef3c7'
+        textColor = '#b45309'
+        border = '1px solid #f59e0b'
+        badgeHtml = '<span style="font-size: 9px; display: block; font-weight: 800; color: #d97706; margin-top: 2px;"><i class="fa-regular fa-clock"></i> Chưa đóng</span>'
+      }
+    }
+
+    daysHTML += `
+        <button class="calendar-day-btn" data-date="${dateStr}" style="
+          background:${bgColor};
+          color:${textColor};
+          border:${border};
+          border-radius:10px;
+          height:54px;
+          font-weight:700;
+          font-size:14px;
+          cursor:pointer;
+          display:flex;
+          flex-direction:column;
+          align-items:center;
+          justify-content:center;
+          transition: all 0.15s ease;
+        " onmouseover="this.style.filter='brightness(0.9)'" onmouseout="this.style.filter='none'">
+          <span>${day}</span>
+          ${badgeHtml}
+        </button>
+      `
+  }
+
+  daysHTML += `</div>`
+  gridContainer.innerHTML = daysHTML
+
+  // Bind Calendar click toggle events
+  document.querySelectorAll('.calendar-day-btn').forEach(btn => {
+    btn.onclick = () => {
+      const dateStr = btn.getAttribute('data-date')
+      const dayNum = dateStr.split('-')[2]
+      const tuitionFee = currentClassTuitionFee()
+
+      const currentData = selectedSessionDates.get(dateStr)
+      if (!currentData) {
+        // Unselected -> Selected & Unpaid
+        selectedSessionDates.set(dateStr, { isPaid: false })
+        btn.style.background = '#fef3c7'
+        btn.style.color = '#b45309'
+        btn.style.border = '1px solid #f59e0b'
+        btn.innerHTML = `<span>${parseInt(dayNum, 10)}</span><span style="font-size: 9px; display: block; font-weight: 800; color: #d97706; margin-top: 2px;"><i class="fa-regular fa-clock"></i> Chưa đóng</span>`
+      } else if (currentData.isPaid === false) {
+        // Selected & Unpaid -> Selected & Paid
+        selectedSessionDates.set(dateStr, { isPaid: true })
+        btn.style.background = '#dcfce7'
+        btn.style.color = '#15803d'
+        btn.style.border = '1px solid #10b981'
+        btn.innerHTML = `<span>${parseInt(dayNum, 10)}</span><span style="font-size: 9px; display: block; font-weight: 800; color: #16a34a; margin-top: 2px;"><i class="fa-solid fa-circle-check"></i> Đã đóng</span>`
+      } else {
+        // Selected & Paid -> Unselected
+        selectedSessionDates.delete(dateStr)
+        btn.style.background = '#ffffff'
+        btn.style.color = '#334155'
+        btn.style.border = '1px solid #e2e8f0'
+        btn.innerHTML = `<span>${parseInt(dayNum, 10)}</span>`
+      }
+      updateSummaryMetrics(tuitionFee)
+    }
+  })
+
+  // Update Summary Metrics
+  updateSummaryMetrics(currentClassTuitionFee())
+}
+
+async function loadMonthlySchedule(studentId, classId, month) {
+  const gridContainer = document.getElementById('student-calendar-grid-container')
+  if (!gridContainer) return
+
+  gridContainer.innerHTML = `
+    <div style="text-align:center; padding:30px; color:#64748b;">
+      <i class="fa-solid fa-circle-notch fa-spin" style="font-size:28px; color:#0066cc; margin-bottom:10px;"></i>
+      <p style="font-weight:600;">Đang tải lịch học tháng...</p>
+    </div>
+  `
+  try {
+    const sessions = await api.getStudentSessions(studentId, classId, month)
+    renderSessionCalendarGrid(gridContainer, month, sessions)
+  } catch (e) {
+    gridContainer.innerHTML = `
+      <div style="text-align:center; padding:20px; color:#ef4444;">
+        <i class="fa-solid fa-triangle-exclamation" style="font-size:24px; margin-bottom:8px; display:block;"></i>
+        Tải lịch học thất bại: ${escapeHtml(e?.message || '')}
+      </div>
+    `
+  }
+}
+
 async function loadStudentSchedule(studentId, classId, month) {
   const gridContainer = document.getElementById('student-calendar-grid-container')
   const statsContainer = document.getElementById('student-homework-stats-container')
@@ -553,119 +549,7 @@ async function loadStudentSchedule(studentId, classId, month) {
       api.getHomeworks('', classId),
       api.getStudentHistory(`studentId=${studentId}`)
     ])
-    selectedSessionDates = new Map((sessions || []).map(s => [s.sessionDate, { isPaid: s.isPaid === true || s.isPaid === 'true' }]))
-
-    const [year, m] = month.split('-').map(Number)
-    const totalDays = new Date(year, m, 0).getDate()
-
-    let daysHTML = `
-      <div style="font-size:12px; color:#64748b; margin-bottom:12px; display:flex; gap:16px; align-items:center; flex-wrap:wrap;">
-        <span><i class="fa-solid fa-circle-info"></i> Click để đổi trạng thái:</span>
-        <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:12px; height:12px; background:#ffffff; border:1px solid #e2e8f0; border-radius:3px;"></span> Trống</span>
-        <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:12px; height:12px; background:#fef3c7; border:1px solid #f59e0b; border-radius:3px;"></span> Chưa đóng tiền</span>
-        <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:12px; height:12px; background:#dcfce7; border:1px solid #10b981; border-radius:3px;"></span> Đã đóng tiền</span>
-      </div>
-      <div style="display:grid; grid-template-columns: repeat(7, 1fr); gap:8px;">
-    `
-
-    const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
-    weekdays.forEach(day => {
-      daysHTML += `<div style="text-align:center; font-weight:700; font-size:11px; color:#94a3b8; padding:6px 0;">${day}</div>`
-    })
-
-    let startDayIdx = new Date(year, m - 1, 1).getDay()
-    startDayIdx = startDayIdx === 0 ? 6 : startDayIdx - 1
-
-    for (let i = 0; i < startDayIdx; i++) {
-      daysHTML += `<div></div>`
-    }
-
-    for (let day = 1; day <= totalDays; day++) {
-      const dateStr = `${year}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-      const sessionData = selectedSessionDates.get(dateStr)
-      const isSelected = !!sessionData
-      const isPaid = sessionData ? sessionData.isPaid : false
-
-      let bgColor = '#ffffff'
-      let textColor = '#334155'
-      let border = '1px solid #e2e8f0'
-      let badgeHtml = ''
-
-      if (isSelected) {
-        if (isPaid) {
-          bgColor = '#dcfce7'
-          textColor = '#15803d'
-          border = '1px solid #10b981'
-          badgeHtml = '<span style="font-size: 9px; display: block; font-weight: 800; color: #16a34a; margin-top: 2px;"><i class="fa-solid fa-circle-check"></i> Đã đóng</span>'
-        } else {
-          bgColor = '#fef3c7'
-          textColor = '#b45309'
-          border = '1px solid #f59e0b'
-          badgeHtml = '<span style="font-size: 9px; display: block; font-weight: 800; color: #d97706; margin-top: 2px;"><i class="fa-regular fa-clock"></i> Chưa đóng</span>'
-        }
-      }
-
-      daysHTML += `
-        <button class="calendar-day-btn" data-date="${dateStr}" style="
-          background:${bgColor};
-          color:${textColor};
-          border:${border};
-          border-radius:10px;
-          height:54px;
-          font-weight:700;
-          font-size:14px;
-          cursor:pointer;
-          display:flex;
-          flex-direction:column;
-          align-items:center;
-          justify-content:center;
-          transition: all 0.15s ease;
-        " onmouseover="this.style.filter='brightness(0.9)'" onmouseout="this.style.filter='none'">
-          <span>${day}</span>
-          ${badgeHtml}
-        </button>
-      `
-    }
-
-    daysHTML += `</div>`
-    gridContainer.innerHTML = daysHTML
-
-    // Bind Calendar click toggle events
-    document.querySelectorAll('.calendar-day-btn').forEach(btn => {
-      btn.onclick = () => {
-        const dateStr = btn.getAttribute('data-date')
-        const dayNum = dateStr.split('-')[2]
-        const tuitionFee = currentClassTuitionFee()
-        
-        const currentData = selectedSessionDates.get(dateStr)
-        if (!currentData) {
-          // Unselected -> Selected & Unpaid
-          selectedSessionDates.set(dateStr, { isPaid: false })
-          btn.style.background = '#fef3c7'
-          btn.style.color = '#b45309'
-          btn.style.border = '1px solid #f59e0b'
-          btn.innerHTML = `<span>${parseInt(dayNum, 10)}</span><span style="font-size: 9px; display: block; font-weight: 800; color: #d97706; margin-top: 2px;"><i class="fa-regular fa-clock"></i> Chưa đóng</span>`
-        } else if (currentData.isPaid === false) {
-          // Selected & Unpaid -> Selected & Paid
-          selectedSessionDates.set(dateStr, { isPaid: true })
-          btn.style.background = '#dcfce7'
-          btn.style.color = '#15803d'
-          btn.style.border = '1px solid #10b981'
-          btn.innerHTML = `<span>${parseInt(dayNum, 10)}</span><span style="font-size: 9px; display: block; font-weight: 800; color: #16a34a; margin-top: 2px;"><i class="fa-solid fa-circle-check"></i> Đã đóng</span>`
-        } else {
-          // Selected & Paid -> Unselected
-          selectedSessionDates.delete(dateStr)
-          btn.style.background = '#ffffff'
-          btn.style.color = '#334155'
-          btn.style.border = '1px solid #e2e8f0'
-          btn.innerHTML = `<span>${parseInt(dayNum, 10)}</span>`
-        }
-        updateSummaryMetrics(tuitionFee)
-      }
-    })
-
-    // Update Summary Metrics
-    updateSummaryMetrics(currentClassTuitionFee())
+    renderSessionCalendarGrid(gridContainer, month, sessions)
 
     // Dữ liệu đã được tải song song ở đầu hàm.
     const homeworks = homeworksWithMeta || []
@@ -690,7 +574,7 @@ async function loadStudentSchedule(studentId, classId, month) {
     gridContainer.innerHTML = `
       <div style="text-align:center; padding:20px; color:#ef4444;">
         <i class="fa-solid fa-triangle-exclamation" style="font-size:24px; margin-bottom:8px; display:block;"></i>
-        Tải dữ liệu thất bại: ${e.message}
+        Tải dữ liệu thất bại: ${escapeHtml(e?.message || '')}
       </div>
     `
   }
