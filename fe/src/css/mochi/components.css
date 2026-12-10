@@ -38,9 +38,8 @@ html[data-ui="mochi"] .app-layout .content-body {grid-column:2;grid-row:2;min-wi
 html[data-ui="mochi"] .m-shell-header {grid-column:1/-1;grid-row:1;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:76px;padding:10px 28px;border-bottom:2px solid var(--m-line);background:var(--m-surface);box-sizing:border-box;position:sticky;top:0;z-index:90}
 html[data-ui="mochi"] .m-shell-impersonation {grid-column:1/-1;grid-row:1;min-height:44px;box-sizing:border-box;z-index:91}
 html[data-ui="mochi"] .app-layout:has(.m-shell-impersonation) {grid-template-rows:auto auto 1fr}
-html[data-ui="mochi"] .app-layout:has(.m-shell-impersonation) .m-shell-header {grid-row:2;top:44px}
+html[data-ui="mochi"] .app-layout:has(.m-shell-impersonation) .m-shell-header {grid-row:2}
 html[data-ui="mochi"] .app-layout:has(.m-shell-impersonation) .m-shell-sidebar,html[data-ui="mochi"] .app-layout:has(.m-shell-impersonation) .content-body {grid-row:3}
-html[data-ui="mochi"] .app-layout:has(.m-shell-impersonation) .m-shell-sidebar {top:120px!important;height:calc(100vh - 120px)}
 html[data-ui="mochi"] .m-shell-brand {display:inline-flex;align-items:center;gap:10px;color:var(--m-ink);font:800 26px var(--m-font-heading);letter-spacing:-.5px;text-decoration:none}
 html[data-ui="mochi"] .m-shell-brand .m-mascot {flex:0 0 auto}
 html[data-ui="mochi"] .m-shell-header-actions,html[data-ui="mochi"] .m-shell-account {display:flex;align-items:center;gap:10px}
@@ -69,7 +68,7 @@ html[data-ui="mochi"] :where(.m-shell-header,.m-shell-sidebar,.m-tabbar) :focus-
   html[data-ui="mochi"] .m-shell-logout {display:none}
   html[data-ui="mochi"] .app-layout .content-body {grid-column:1;grid-row:3}
   html[data-ui="mochi"] .app-layout:has(.m-shell-impersonation) {grid-template-rows:auto auto auto 1fr}
-  html[data-ui="mochi"] .app-layout:has(.m-shell-impersonation) .m-shell-header {grid-row:2;top:44px}
+  html[data-ui="mochi"] .app-layout:has(.m-shell-impersonation) .m-shell-header {grid-row:2}
   html[data-ui="mochi"] .app-layout:has(.m-shell-impersonation) .m-shell-sidebar {grid-row:3}
   html[data-ui="mochi"] .app-layout:has(.m-shell-impersonation) .content-body {grid-row:4}
 }

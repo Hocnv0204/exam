@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 const saved = new Map()
 const storage = {
@@ -117,4 +118,14 @@ test('route ngoài shell và exam-room không nhận navbar Mochi', () => {
     assert.equal(renderNavbar('Giữ khung riêng'), renderClassicNavbar('Giữ khung riêng'), route)
   }
   window.location.hash = '#student-dashboard'
+})
+
+test('Mochi header bám sát đỉnh (top:0) kể cả khi có banner impersonation', () => {
+  const css = readFileSync(new URL('../src/css/mochi/components.css', import.meta.url), 'utf8')
+  assert.match(css, /\.m-shell-header\s*\{[^}]*position:\s*sticky[^}]*top:\s*0\b/)
+  const impRules = [...css.matchAll(/\.app-layout:has\(\.m-shell-impersonation\)\s*\.m-shell-header\s*\{([^}]*)\}/g)]
+  assert.ok(impRules.length >= 1, 'phải có rule sắp xếp hàng grid khi impersonation')
+  for (const [, body] of impRules) {
+    assert.doesNotMatch(body, /\btop\s*:/, 'không đẩy header xuống dưới khi banner impersonation cuộn đi')
+  }
 })
