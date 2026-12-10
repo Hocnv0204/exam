@@ -320,7 +320,7 @@ test('(b) cờ bật → có các khối chính của bố cục mới; TẬP id
   assert.match(proHomework, /href="#create-homework"/, 'Link giao bài tập mới')
   assert.match(proHomework, /id="class-homeworks-tbody"/, 'Bảng bài tập của lớp')
 
-  // 6. Tab Cài đặt (2 cột, form + Telegram + Vùng nguy hiểm)
+  // 6. Tab Cài đặt (2 cột, form + lịch học + Vùng nguy hiểm)
   window.location.hash = '#class-details?classId=class-1&tab=settings'
   const proSettings = renderClassDetailsView()
   assert.match(proSettings, /class="ap-settings-grid"/, 'Grid cài đặt 2 cột')
@@ -328,7 +328,9 @@ test('(b) cờ bật → có các khối chính của bố cục mới; TẬP id
   assert.match(proSettings, /id="setting-class-name"/, 'Input tên lớp')
   assert.match(proSettings, /id="setting-class-tuition"/, 'Input học phí')
   assert.match(proSettings, /id="setting-class-description"/, 'Textarea mô tả')
-  assert.match(proSettings, /id="telegram-config-card"/, 'Thẻ cấu hình Telegram')
+  assert.doesNotMatch(proSettings, /id="telegram-config-card"/, 'Telegram đã chuyển sang Kết nối & Bot')
+  assert.match(proSettings, /href="#integrations\?classId=class-1"/, 'Link sang Kết nối & Bot')
+  assert.match(proSettings, /id="class-schedule-card"/, 'Thẻ lịch học hằng tuần')
   assert.match(proSettings, /class="[^"]*ap-danger-zone-card[^"]*"/, 'Vùng nguy hiểm')
   assert.match(proSettings, /id="btn-archive-class"/, 'Nút lưu trữ lớp')
   assert.match(proSettings, /id="btn-delete-class-permanent"/, 'Nút xoá lớp vĩnh viễn')

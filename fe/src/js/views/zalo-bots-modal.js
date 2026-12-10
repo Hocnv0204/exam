@@ -248,12 +248,27 @@ function resolveConflictGroupCount(err, bot) {
   return 1
 }
 
-export function openZaloBotsModal({ onChange } = {}) {
-  const isPro = isAdminProUI()
-  let isOpen = true
+function isContainerConnected(container) {
+  if (!container) return false
+  if (typeof container.isConnected === 'boolean') return container.isConnected
+  if (typeof document !== 'undefined' && typeof document.contains === 'function') {
+    return document.contains(container)
+  }
+  return true
+}
+
+export function mountZaloBotsPanel(container, { isPro = isAdminProUI(), onChange, isActive = () => true } = {}) {
+  if (!container) {
+    return {
+      reload: () => Promise.resolve(),
+      destroy: () => {}
+    }
+  }
+
+  let destroyed = false
   let requestId = 0
 
-  const modalState = {
+  const panelState = {
     loading: true,
     error: '',
     maxGroups: DEFAULT_ZALO_BOT_MAX_GROUPS,
@@ -262,57 +277,55 @@ export function openZaloBotsModal({ onChange } = {}) {
     busyBotIds: new Set()
   }
 
-  openModal(
-    'Quản lý bot Zalo',
-    renderZaloBotsModalShellHTML({ isPro }),
-    null,
-    {
-      cancelLabel: 'Đóng',
-      contentClass: isPro ? 'ap-zalo-bots-modal' : 'zalo-bots-modal',
-      contentStyle: 'max-width:680px;',
-      bodyStyle: 'max-height:70vh; overflow-y:auto;',
-      onClose: () => {
-        isOpen = false
-      }
+  container.innerHTML = renderZaloBotsModalShellHTML({ isPro })
+
+  const listContainer = container.querySelector('#zalo-bots-list-container')
+  const addForm = container.querySelector('#zalo-bot-add-form')
+  const tokenInput = container.querySelector('#zalo-bot-token-input')
+  const addBtn = container.querySelector('#btn-zalo-bot-add')
+
+  const isAlive = () => {
+    if (destroyed) return false
+    if (typeof isActive === 'function' && !isActive()) return false
+    if (!isContainerConnected(container)) return false
+    if (!listContainer) return false
+    if (typeof container.querySelector === 'function') {
+      if (container.querySelector('#zalo-bots-list-container') !== listContainer) return false
     }
-  )
-
-  const listContainer = document.getElementById('zalo-bots-list-container')
-  const addForm = document.getElementById('zalo-bot-add-form')
-  const tokenInput = document.getElementById('zalo-bot-token-input')
-  const addBtn = document.getElementById('btn-zalo-bot-add')
-
-  const isAlive = () => isOpen && Boolean(listContainer) && document.getElementById('zalo-bots-list-container') === listContainer
+    return true
+  }
 
   const renderList = () => {
     if (!isAlive()) return
-    listContainer.innerHTML = renderBotsListHTML(modalState, { isPro })
+    listContainer.innerHTML = renderBotsListHTML(panelState, { isPro })
     bindListEvents()
   }
 
   const loadBots = async () => {
+    if (!isAlive()) return
     const myReqId = ++requestId
-    modalState.loading = true
-    modalState.error = ''
+    panelState.loading = true
+    panelState.error = ''
     renderList()
 
     try {
       const res = await api.getZaloBots()
       if (!isAlive() || myReqId !== requestId) return
-      modalState.loading = false
-      modalState.maxGroups = Number(res?.maxGroups) > 0 ? Number(res.maxGroups) : DEFAULT_ZALO_BOT_MAX_GROUPS
-      modalState.bots = Array.isArray(res?.bots) ? res.bots : (Array.isArray(res) ? res : [])
+      panelState.loading = false
+      panelState.maxGroups = Number(res?.maxGroups) > 0 ? Number(res.maxGroups) : DEFAULT_ZALO_BOT_MAX_GROUPS
+      panelState.bots = Array.isArray(res?.bots) ? res.bots : (Array.isArray(res) ? res : [])
       renderList()
     } catch (err) {
       if (!isAlive() || myReqId !== requestId) return
-      modalState.loading = false
-      modalState.error = err?.message || 'Không thể tải danh sách bot Zalo.'
+      panelState.loading = false
+      panelState.error = err?.message || 'Không thể tải danh sách bot Zalo.'
       renderList()
     }
   }
 
   const setAddingUi = (adding) => {
-    modalState.adding = adding
+    panelState.adding = adding
+    if (!isAlive()) return
     if (addBtn) {
       addBtn.disabled = adding
       addBtn.innerHTML = adding
@@ -325,7 +338,7 @@ export function openZaloBotsModal({ onChange } = {}) {
   if (addForm) {
     addForm.onsubmit = async (e) => {
       e.preventDefault()
-      if (modalState.adding) return
+      if (!isAlive() || panelState.adding) return
       const token = String(tokenInput?.value ?? '').trim()
       if (!token) {
         showToast('Vui lòng dán token bot Zalo', 'warning')
@@ -343,19 +356,19 @@ export function openZaloBotsModal({ onChange } = {}) {
         } else {
           showToast(`Đã thêm bot ${botName}`, 'success')
         }
-        if (isAlive()) await loadBots()
+        await loadBots()
         onChange?.()
       } catch (err) {
         showToast(`Thêm bot thất bại: ${err?.message || 'Lỗi không xác định'}`, 'error')
       } finally {
         if (isAlive()) setAddingUi(false)
-        else modalState.adding = false
+        else panelState.adding = false
       }
     }
   }
 
   const bindListEvents = () => {
-    if (!listContainer) return
+    if (!isAlive()) return
 
     const retryBtn = listContainer.querySelector?.('#btn-zalo-bots-retry')
     if (retryBtn) retryBtn.onclick = () => loadBots()
@@ -363,23 +376,24 @@ export function openZaloBotsModal({ onChange } = {}) {
     const toggleBtns = listContainer.querySelectorAll?.('.btn-zalo-bot-toggle') || []
     toggleBtns.forEach(btn => {
       btn.onclick = async () => {
+        if (!isAlive()) return
         const botId = btn.dataset?.botId || btn.getAttribute?.('data-bot-id')
-        if (!botId || modalState.busyBotIds.has(botId)) return
-        const bot = modalState.bots.find(b => String(b?.id) === botId)
+        if (!botId || panelState.busyBotIds.has(botId)) return
+        const bot = panelState.bots.find(b => String(b?.id) === botId)
         const nextActive = bot ? bot.isActive === false : (btn.dataset?.nextActive === 'true')
 
-        modalState.busyBotIds.add(botId)
+        panelState.busyBotIds.add(botId)
         renderList()
         try {
           await api.setZaloBotActive(botId, nextActive)
-          modalState.busyBotIds.delete(botId)
+          panelState.busyBotIds.delete(botId)
           showToast(nextActive ? 'Đã bật bot Zalo' : 'Đã tắt bot Zalo', 'success')
-          if (isAlive()) await loadBots()
+          await loadBots()
           onChange?.()
         } catch (err) {
           showToast(`Cập nhật trạng thái bot thất bại: ${err?.message || 'Lỗi không xác định'}`, 'error')
         } finally {
-          if (modalState.busyBotIds.delete(botId) && isAlive()) renderList()
+          if (panelState.busyBotIds.delete(botId) && isAlive()) renderList()
         }
       }
     })
@@ -387,25 +401,27 @@ export function openZaloBotsModal({ onChange } = {}) {
     const resetBtns = listContainer.querySelectorAll?.('.btn-zalo-bot-reset-webhook') || []
     resetBtns.forEach(btn => {
       btn.onclick = async () => {
+        if (!isAlive()) return
         const botId = btn.dataset?.botId || btn.getAttribute?.('data-bot-id')
-        if (!botId || modalState.busyBotIds.has(botId)) return
+        if (!botId || panelState.busyBotIds.has(botId)) return
 
-        modalState.busyBotIds.add(botId)
+        panelState.busyBotIds.add(botId)
         renderList()
         try {
           const res = await api.resetZaloBotWebhook(botId)
-          modalState.busyBotIds.delete(botId)
+          panelState.busyBotIds.delete(botId)
+          if (!isAlive()) return
           if (res?.webhookOk === false) {
             showToast('Chưa đăng ký được webhook, bấm Đăng ký lại để thử lại', 'warning')
           } else {
             showToast('Đã đăng ký lại webhook cho bot Zalo', 'success')
           }
-          if (isAlive()) await loadBots()
+          await loadBots()
           onChange?.()
         } catch (err) {
           showToast(`Đăng ký lại webhook thất bại: ${err?.message || 'Lỗi không xác định'}`, 'error')
         } finally {
-          if (modalState.busyBotIds.delete(botId) && isAlive()) renderList()
+          if (panelState.busyBotIds.delete(botId) && isAlive()) renderList()
         }
       }
     })
@@ -413,12 +429,13 @@ export function openZaloBotsModal({ onChange } = {}) {
     const deleteBtns = listContainer.querySelectorAll?.('.btn-zalo-bot-delete') || []
     deleteBtns.forEach(btn => {
       btn.onclick = async () => {
+        if (!isAlive()) return
         const botId = btn.dataset?.botId || btn.getAttribute?.('data-bot-id')
-        if (!botId || modalState.busyBotIds.has(botId)) return
-        const bot = modalState.bots.find(b => String(b?.id) === botId)
+        if (!botId || panelState.busyBotIds.has(botId)) return
+        const bot = panelState.bots.find(b => String(b?.id) === botId)
         const botName = getZaloBotDisplayName(bot)
 
-        modalState.busyBotIds.add(botId)
+        panelState.busyBotIds.add(botId)
         renderList()
         try {
           const confirmed = await mochiConfirm({
@@ -433,6 +450,7 @@ export function openZaloBotsModal({ onChange } = {}) {
             await api.deleteZaloBot(botId, false)
           } catch (err) {
             if (err?.status === 409) {
+              if (!isAlive()) return
               const count = resolveConflictGroupCount(err, bot)
               const forceConfirmed = await mochiConfirm({
                 title: 'Bot đang được sử dụng',
@@ -447,18 +465,62 @@ export function openZaloBotsModal({ onChange } = {}) {
             }
           }
 
-          modalState.busyBotIds.delete(botId)
+          panelState.busyBotIds.delete(botId)
           showToast(`Đã xoá bot ${botName}`, 'success')
-          if (isAlive()) await loadBots()
+          await loadBots()
           onChange?.()
         } catch (err) {
           showToast(`Xoá bot thất bại: ${err?.message || 'Lỗi không xác định'}`, 'error')
         } finally {
-          if (modalState.busyBotIds.delete(botId) && isAlive()) renderList()
+          if (panelState.busyBotIds.delete(botId) && isAlive()) renderList()
         }
       }
     })
   }
 
+  const destroy = () => {
+    destroyed = true
+    requestId++
+    if (addForm) addForm.onsubmit = null
+  }
+
   loadBots()
+
+  return { reload: loadBots, destroy }
+}
+
+export function openZaloBotsModal({ onChange } = {}) {
+  const isPro = isAdminProUI()
+  let isOpen = true
+  let panel = null
+
+  openModal(
+    'Quản lý bot Zalo',
+    '',
+    null,
+    {
+      cancelLabel: 'Đóng',
+      contentClass: isPro ? 'ap-zalo-bots-modal' : 'zalo-bots-modal',
+      contentStyle: 'max-width:680px;',
+      bodyStyle: 'max-height:70vh; overflow-y:auto;',
+      onClose: () => {
+        isOpen = false
+        panel?.destroy?.()
+      }
+    }
+  )
+
+  const modalContainer = document.getElementById('modal-container')
+  const modalBody = modalContainer?.querySelector?.('.modal-body')
+  const panelContainer = modalBody || {
+    isConnected: true,
+    set innerHTML(_) {},
+    querySelector: sel => (sel?.startsWith('#') ? document.getElementById(sel.slice(1)) : null)
+  }
+
+  panel = mountZaloBotsPanel(panelContainer, {
+    isPro,
+    onChange,
+    isActive: () => isOpen
+  })
 }

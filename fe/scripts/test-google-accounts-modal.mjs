@@ -39,6 +39,7 @@ const {
   renderGoogleAccountsModalShellHTML,
   renderRedirectUriGuideHTML,
   renderGoogleAccountsListHTML,
+  mountGoogleAccountsPanel,
   openGoogleAccountsModal
 } = await import('../src/js/views/google-accounts-modal.js')
 const { api } = await import('../src/js/api.js')
@@ -183,5 +184,6 @@ test('api exposes Google multi-account endpoints', () => {
   assert.equal(typeof api.setDefaultGoogleAccount, 'function')
   assert.equal(typeof api.deleteGoogleAccount, 'function')
   assert.equal(typeof api.importEnvGoogleAccount, 'function')
+  assert.equal(typeof mountGoogleAccountsPanel, 'function')
   assert.equal(typeof openGoogleAccountsModal, 'function')
 })

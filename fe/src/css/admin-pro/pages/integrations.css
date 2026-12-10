@@ -1,0 +1,352 @@
+/* Mochi Pro: Trang Kết nối & Bot (#integrations).
+   Mọi selector scope dưới html[data-admin-ui="pro"] và chỉ dùng token --ap-*. */
+
+html[data-admin-ui="pro"] .ap-integrations {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-integrations .ap-int-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+html[data-admin-ui="pro"] .ap-integrations .ap-page-kicker {
+  margin: 0 0 4px;
+  color: var(--ap-muted);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+html[data-admin-ui="pro"] .ap-integrations .ap-page-title {
+  margin: 0;
+  font-family: var(--ap-font-heading);
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.4px;
+  color: var(--ap-ink);
+}
+
+html[data-admin-ui="pro"] .ap-integrations .ap-page-desc {
+  margin: 6px 0 0;
+  color: var(--ap-muted);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+/* Lưới 2 cột trên desktop >= 1024px: Google | Bot Zalo */
+html[data-admin-ui="pro"] .ap-int-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-int-panel,
+html[data-admin-ui="pro"] .ap-int-class-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+html[data-admin-ui="pro"] .ap-int-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+}
+
+html[data-admin-ui="pro"] #integrations-google-heading i {
+  color: var(--ap-blue);
+}
+
+html[data-admin-ui="pro"] #integrations-zalo-bots-heading i {
+  color: var(--ap-accent);
+}
+
+html[data-admin-ui="pro"] #integrations-class-heading i {
+  color: var(--ap-blue);
+}
+
+html[data-admin-ui="pro"] .ap-int-class-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-int-class-sub {
+  margin: 4px 0 0;
+  color: var(--ap-muted);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+html[data-admin-ui="pro"] .ap-int-class-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 240px;
+  max-width: 100%;
+}
+
+html[data-admin-ui="pro"] .ap-int-class-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ap-muted);
+}
+
+html[data-admin-ui="pro"] #integrations-class-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius-sm);
+  background: var(--ap-surface2);
+  color: var(--ap-ink);
+  font-family: var(--ap-font);
+  font-size: 14px;
+  font-weight: 700;
+  box-sizing: border-box;
+}
+
+html[data-admin-ui="pro"] .ap-int-class-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-int-state {
+  padding: 16px;
+  border: 2px dashed var(--ap-line);
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface2);
+  color: var(--ap-muted);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-int-state--error {
+  border-style: solid;
+  border-color: var(--ap-danger);
+  background: var(--ap-danger-soft);
+  color: var(--ap-danger);
+}
+
+html[data-admin-ui="pro"] .ap-int-state-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+}
+
+/* Đảm bảo vùng bấm >= 44px và nút danger trong panel Bot Zalo trên trang */
+html[data-admin-ui="pro"] .ap-integrations button,
+html[data-admin-ui="pro"] .ap-integrations .btn-primary,
+html[data-admin-ui="pro"] .ap-integrations .btn-secondary {
+  min-height: 44px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+html[data-admin-ui="pro"] .ap-integrations .ap-zalo-bots-shell .ap-btn-danger,
+html[data-admin-ui="pro"] .ap-integrations #telegram-config-card .ap-btn-danger {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--ap-danger);
+  border-radius: var(--ap-radius);
+  background: var(--ap-danger-soft);
+  color: var(--ap-danger);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* Thẻ Bot Telegram theo lớp (Pro) */
+html[data-admin-ui="pro"] .ap-tg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-tg-card-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+html[data-admin-ui="pro"] .ap-tg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-tg-box {
+  padding: 14px;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface2);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-tg-box--empty {
+  border-style: dashed;
+}
+
+html[data-admin-ui="pro"] .ap-tg-box-title {
+  margin: 0;
+  color: var(--ap-ink);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+html[data-admin-ui="pro"] .ap-tg-box-desc {
+  margin: 0;
+  color: var(--ap-muted);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+html[data-admin-ui="pro"] .ap-tg-box-desc strong {
+  color: var(--ap-ink);
+}
+
+html[data-admin-ui="pro"] .ap-tg-cmd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 8px 6px 12px;
+  border-radius: var(--ap-radius-sm);
+  border: 2px solid var(--ap-line);
+  background: var(--ap-surface);
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-tg-cmd-text {
+  flex: 1 1 130px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ap-ink);
+  word-break: break-all;
+}
+
+html[data-admin-ui="pro"] .ap-tg-linked-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-tg-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] .ap-tg-group-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ap-ink);
+  overflow-wrap: anywhere;
+}
+
+html[data-admin-ui="pro"] .ap-tg-sub {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ap-muted);
+  overflow-wrap: anywhere;
+}
+
+html[data-admin-ui="pro"] .ap-tg-sub code {
+  color: var(--ap-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html[data-admin-ui="pro"] .ap-tg-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+html[data-admin-ui="pro"] .ap-tg-status-pill.is-on {
+  background: var(--ap-ok-soft);
+  color: var(--ap-ok);
+}
+
+html[data-admin-ui="pro"] .ap-tg-status-pill.is-off {
+  background: var(--ap-surface);
+  color: var(--ap-muted);
+  border: 1px solid var(--ap-line);
+}
+
+html[data-admin-ui="pro"] .ap-tg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Dưới 1024px (bao gồm <=768px): chuyển về 1 cột */
+@media (max-width: 1023px) {
+  html[data-admin-ui="pro"] .ap-int-top-grid,
+  html[data-admin-ui="pro"] .ap-int-class-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  html[data-admin-ui="pro"] .ap-integrations .ap-page-title {
+    font-size: 26px;
+  }
+
+  html[data-admin-ui="pro"] .ap-int-class-picker {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  html[data-admin-ui="pro"] .ap-tg-cmd-row > button,
+  html[data-admin-ui="pro"] .ap-tg-actions > button {
+    width: 100%;
+  }
+}

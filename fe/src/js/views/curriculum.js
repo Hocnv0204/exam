@@ -2296,27 +2296,21 @@ export function bindCurriculumTabEvents(classId, currentClass, onRefresh) {
           <div class="ap-meet-account-bar">
             <span>Tài khoản Google: <span class="ap-meet-account-email">${accLabel}</span></span>
             <span aria-hidden="true">·</span>
-            <button type="button" class="ap-meet-account-change btn-manage-google-accounts">Đổi</button>
+            <a href="#integrations" class="ap-meet-account-change btn-manage-google-accounts" style="min-height:44px; text-decoration:none; box-sizing:border-box;">Đổi</a>
           </div>`
       }
       return `
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; font-size:12.5px; color:#64748b; margin-top:6px;">
           <span>Tài khoản Google: <strong style="color:#0f172a;">${accLabel}</strong></span>
           <span aria-hidden="true">·</span>
-          <button type="button" class="btn-manage-google-accounts" style="min-height:44px; padding:4px 12px; font-size:12.5px; border-radius:6px; border:1px solid #cbd5e1; background:#ffffff; color:#2563eb; font-weight:600; cursor:pointer;">Đổi</button>
+          <a href="#integrations" class="btn-manage-google-accounts" style="min-height:44px; padding:4px 12px; font-size:12.5px; border-radius:6px; border:1px solid #cbd5e1; background:#ffffff; color:#2563eb; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; text-decoration:none; box-sizing:border-box;">Đổi</a>
         </div>`
     }
 
     const bindGoogleAccountModalTrigger = (container) => {
-      container.querySelectorAll('.btn-manage-google-accounts').forEach(btn => {
-        btn.addEventListener('click', () => {
-          openGoogleAccountsModal({
-            onChange: () => {
-              invalidateGoogleAccountsCache()
-              invalidateMeetSession(lessonId)
-              refreshUI()
-            }
-          })
+      container.querySelectorAll('.btn-manage-google-accounts').forEach(linkEl => {
+        linkEl.addEventListener('click', () => {
+          invalidateGoogleAccountsCache()
         })
       })
     }

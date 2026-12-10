@@ -7,7 +7,7 @@ export const ADMIN_PRO_ROUTES = new Set([
   'curriculum', 'create-homework', 'homework', 'homework-mgmt', 'admin-history',
   'question-bank', 'question-appeals', 'exam-proctoring', 'tuition-ledger',
   'activity-logs', 'trial-management', 'class-details', 'student-details',
-  'student-report', 'assignment-review', 'weekly-calendar'
+  'student-report', 'assignment-review', 'weekly-calendar', 'integrations'
 ])
 
 export const MOCHI_FEATURES = Object.freeze({

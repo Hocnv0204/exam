@@ -4,7 +4,6 @@ import { mochiConfirm } from '../components/mochi-dialog.js'
 import { escapeHtml } from '../utils/download-helper.js'
 import { isAdminProUI } from '../ui-flag.js'
 import {
-  openZaloBotsModal,
   getZaloBotDisplayName,
   DEFAULT_ZALO_BOT_MAX_GROUPS
 } from './zalo-bots-modal.js'
@@ -624,7 +623,17 @@ export function renderScheduleCardBodyHTML(scheduleState = {}, { isPro = true } 
   `
 }
 
-export function renderZaloCards(isPro = isAdminProUI()) {
+export function renderZaloCard(isPro = isAdminProUI(), { showManageBots = false } = {}) {
+  const manageBtnHtml = showManageBots
+    ? (isPro
+        ? `<a href="#integrations" id="btn-zalo-manage-bots" class="btn-secondary ap-zalo-manage-btn">
+            <i class="fa-solid fa-robot" aria-hidden="true"></i> Quản lý bot Zalo
+          </a>`
+        : `<a href="#integrations" id="btn-zalo-manage-bots" style="min-height:44px; padding:8px 14px; font-size:13px; border-radius:8px; cursor:pointer; background:#f1f5f9; border:1px solid #cbd5e1; color:#0f172a; font-weight:600; display:inline-flex; align-items:center; gap:6px; text-decoration:none; box-sizing:border-box;">
+            <i class="fa-solid fa-robot" aria-hidden="true"></i> Quản lý bot Zalo
+          </a>`)
+    : ''
+
   if (isPro) {
     return `
       <!-- Bot Zalo -->
@@ -633,15 +642,34 @@ export function renderZaloCards(isPro = isAdminProUI()) {
           <h2 class="ap-card-section-title ap-zalo-card-title">
             <i class="fa-solid fa-comment-dots" aria-hidden="true"></i> Bot Zalo của lớp
           </h2>
-          <button type="button" id="btn-zalo-manage-bots" class="btn-secondary ap-zalo-manage-btn">
-            <i class="fa-solid fa-robot" aria-hidden="true"></i> Quản lý bot Zalo
-          </button>
+          ${manageBtnHtml}
         </div>
         <div id="zalo-config-body" class="ap-zalo-body">
           <div class="ap-zalo-muted">Đang tải cấu hình Bot Zalo...</div>
         </div>
       </div>
+    `
+  }
 
+  return `
+    <!-- Bot Zalo Config Card -->
+    <div class="card" id="zalo-config-card" style="padding:24px; border-radius:16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin:0 0 16px 0;">
+        <h2 style="font-family:var(--font-heading); font-size:18px; font-weight:700; color:#0f172a; margin:0; display:flex; align-items:center; gap:8px;">
+          <i class="fa-solid fa-comment-dots" style="color:#0066cc;" aria-hidden="true"></i> Bot Zalo của lớp
+        </h2>
+        ${manageBtnHtml}
+      </div>
+      <div id="zalo-config-body">
+        <div style="color:#64748b;">Đang tải cấu hình Bot Zalo...</div>
+      </div>
+    </div>
+  `
+}
+
+export function renderScheduleCard(isPro = isAdminProUI()) {
+  if (isPro) {
+    return `
       <!-- Lịch học hằng tuần -->
       <div class="card ap-tab-card ap-schedule-card" id="class-schedule-card">
         <h2 class="ap-card-section-title ap-schedule-card-title">
@@ -655,21 +683,6 @@ export function renderZaloCards(isPro = isAdminProUI()) {
   }
 
   return `
-    <!-- Bot Zalo Config Card -->
-    <div class="card" id="zalo-config-card" style="padding:24px; border-radius:16px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin:0 0 16px 0;">
-        <h2 style="font-family:var(--font-heading); font-size:18px; font-weight:700; color:#0f172a; margin:0; display:flex; align-items:center; gap:8px;">
-          <i class="fa-solid fa-comment-dots" style="color:#0066cc;" aria-hidden="true"></i> Bot Zalo của lớp
-        </h2>
-        <button type="button" id="btn-zalo-manage-bots" style="min-height:44px; padding:8px 14px; font-size:13px; border-radius:8px; cursor:pointer; background:#f1f5f9; border:1px solid #cbd5e1; color:#0f172a; font-weight:600; display:inline-flex; align-items:center; gap:6px;">
-          <i class="fa-solid fa-robot" aria-hidden="true"></i> Quản lý bot Zalo
-        </button>
-      </div>
-      <div id="zalo-config-body">
-        <div style="color:#64748b;">Đang tải cấu hình Bot Zalo...</div>
-      </div>
-    </div>
-
     <!-- Class Weekly Schedule Card -->
     <div class="card" id="class-schedule-card" style="padding:24px; border-radius:16px;">
       <h2 style="font-family:var(--font-heading); font-size:18px; font-weight:700; color:#0f172a; margin:0 0 16px 0; display:flex; align-items:center; gap:8px;">
@@ -682,14 +695,23 @@ export function renderZaloCards(isPro = isAdminProUI()) {
   `
 }
 
+export function renderZaloCards(isPro = isAdminProUI(), options = {}) {
+  return `${renderZaloCard(isPro, options)}\n${renderScheduleCard(isPro)}`
+}
+
 export function bindZaloSettings(classId) {
   const zaloCard = document.getElementById('zalo-config-card')
   const zaloBody = document.getElementById('zalo-config-body')
   const scheduleCard = document.getElementById('class-schedule-card')
   const scheduleBody = document.getElementById('class-schedule-body')
-  if (!zaloCard || !zaloBody || !scheduleCard || !scheduleBody) return
+  const hasZalo = Boolean(zaloCard && zaloBody)
+  const hasSchedule = Boolean(scheduleCard && scheduleBody)
+  if (!hasZalo && !hasSchedule) {
+    return { reload: () => {}, destroy: () => {} }
+  }
 
-  const isPro = Boolean(zaloCard.classList?.contains('ap-tab-card'))
+  const isPro = Boolean((zaloCard || scheduleCard)?.classList?.contains('ap-tab-card'))
+  let destroyed = false
   let requestId = 0
   let countdownTimer = null
 
@@ -716,10 +738,18 @@ export function bindZaloSettings(classId) {
     saving: false
   }
 
-  const isMounted = () => (
-    document.getElementById('zalo-config-card') === zaloCard &&
-    document.getElementById('class-schedule-card') === scheduleCard
-  )
+  const isMounted = () => {
+    if (destroyed) return false
+    const zaloOk = !hasZalo || (
+      document.getElementById('zalo-config-card') === zaloCard &&
+      document.getElementById('zalo-config-body') === zaloBody
+    )
+    const scheduleOk = !hasSchedule || (
+      document.getElementById('class-schedule-card') === scheduleCard &&
+      document.getElementById('class-schedule-body') === scheduleBody
+    )
+    return zaloOk && scheduleOk
+  }
 
   const clearCountdown = () => {
     if (countdownTimer !== null) {
@@ -731,6 +761,7 @@ export function bindZaloSettings(classId) {
   const startCountdownIfNeeded = () => {
     clearCountdown()
     if (
+      !hasZalo ||
       !zaloState.pendingCode?.expiresAt ||
       zaloState.loading ||
       zaloState.error ||
@@ -758,6 +789,7 @@ export function bindZaloSettings(classId) {
   }
 
   const syncScheduleFromDOM = () => {
+    if (!hasSchedule) return
     const rowsEl = scheduleBody.querySelector?.('#class-schedule-rows')
     if (!rowsEl || typeof rowsEl.querySelectorAll !== 'function') return
     scheduleState.slots = readSlotsFromRows(rowsEl)
@@ -765,6 +797,7 @@ export function bindZaloSettings(classId) {
 
   const showInlineScheduleError = (message = '') => {
     scheduleState.formError = message
+    if (!hasSchedule) return
     const errEl = scheduleBody.querySelector?.('#class-schedule-error')
     if (!errEl) return
     errEl.textContent = message
@@ -772,6 +805,7 @@ export function bindZaloSettings(classId) {
   }
 
   const renderZaloBody = () => {
+    if (!hasZalo) return
     if (!isMounted()) {
       clearCountdown()
       return
@@ -782,21 +816,27 @@ export function bindZaloSettings(classId) {
   }
 
   const renderScheduleBody = () => {
+    if (!hasSchedule) return
     if (!isMounted()) return
     scheduleBody.innerHTML = renderScheduleCardBodyHTML(scheduleState, { isPro })
     bindScheduleEvents()
   }
 
   const loadAll = async () => {
+    if (!isMounted()) return
     const myReqId = ++requestId
-    zaloState.loading = true
-    zaloState.error = ''
-    scheduleState.loading = true
-    scheduleState.error = ''
-    renderZaloBody()
-    renderScheduleBody()
+    if (hasZalo) {
+      zaloState.loading = true
+      zaloState.error = ''
+      renderZaloBody()
+    }
+    if (hasSchedule) {
+      scheduleState.loading = true
+      scheduleState.error = ''
+      renderScheduleBody()
+    }
 
-    const botsPromise = typeof api.getZaloBots === 'function'
+    const botsPromise = (hasZalo && typeof api.getZaloBots === 'function')
       ? api.getZaloBots().then(
           data => ({ ok: true, data }),
           err => ({ ok: false, err })
@@ -1053,16 +1093,17 @@ export function bindZaloSettings(classId) {
     }
   }
 
-  const manageBotsBtn = zaloCard.querySelector?.('#btn-zalo-manage-bots')
-  if (manageBotsBtn) {
-    manageBotsBtn.onclick = () => {
-      openZaloBotsModal({
-        onChange: () => {
-          if (isMounted()) loadAll()
-        }
-      })
+  loadAll()
+
+  return {
+    reload: () => {
+      if (!isMounted()) return Promise.resolve()
+      return loadAll()
+    },
+    destroy: () => {
+      destroyed = true
+      requestId++
+      clearCountdown()
     }
   }
-
-  loadAll()
 }

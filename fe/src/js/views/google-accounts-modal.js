@@ -114,37 +114,37 @@ function resolvePendingConflictCount(err, acc) {
   return msgMatch ? Number(msgMatch[1]) : 1
 }
 
-export function renderGoogleAccountsModalShellHTML({ isPro = true, oauthBanner = null } = {}) {
-  const guideText = 'Kết nối tài khoản Google để tạo phòng Google Meet và tự động đồng bộ video ghi hình về bài học. Phòng cũ luôn đồng bộ bằng đúng tài khoản đã tạo ra nó.'
-
-  let bannerHtml = ''
-  if (oauthBanner?.text) {
-    const tone = oauthBanner.tone === 'success' ? 'ok' : (oauthBanner.tone === 'warning' ? 'warn' : 'danger')
-    if (isPro) {
-      bannerHtml = `
-        <div class="ap-gacc-notice ap-gacc-notice--${tone}" role="alert">
-          <div class="ap-gacc-notice-title">
-            <i class="fa-solid ${tone === 'ok' ? 'fa-circle-check' : 'fa-circle-exclamation'}" aria-hidden="true"></i>
-            ${escapeHtml(oauthBanner.text)}
-          </div>
-        </div>
-      `
-    } else {
-      const bg = tone === 'ok' ? '#f0fdf4' : (tone === 'warn' ? '#fffbeb' : '#fef2f2')
-      const border = tone === 'ok' ? '#bbf7d0' : (tone === 'warn' ? '#fde68a' : '#fecaca')
-      const color = tone === 'ok' ? '#15803d' : (tone === 'warn' ? '#b45309' : '#b91c1c')
-      bannerHtml = `
-        <div role="alert" style="background:${bg}; border:1px solid ${border}; padding:12px 14px; border-radius:10px; color:${color}; font-size:13px; font-weight:600;">
+function renderOAuthBannerHTML(oauthBanner = null, { isPro = true } = {}) {
+  if (!oauthBanner?.text) return ''
+  const tone = oauthBanner.tone === 'success' ? 'ok' : (oauthBanner.tone === 'warning' ? 'warn' : 'danger')
+  if (isPro) {
+    return `
+      <div class="ap-gacc-notice ap-gacc-notice--${tone}" role="alert">
+        <div class="ap-gacc-notice-title">
+          <i class="fa-solid ${tone === 'ok' ? 'fa-circle-check' : 'fa-circle-exclamation'}" aria-hidden="true"></i>
           ${escapeHtml(oauthBanner.text)}
         </div>
-      `
-    }
+      </div>
+    `
   }
+  const bg = tone === 'ok' ? '#f0fdf4' : (tone === 'warn' ? '#fffbeb' : '#fef2f2')
+  const border = tone === 'ok' ? '#bbf7d0' : (tone === 'warn' ? '#fde68a' : '#fecaca')
+  const color = tone === 'ok' ? '#15803d' : (tone === 'warn' ? '#b45309' : '#b91c1c')
+  return `
+    <div role="alert" style="background:${bg}; border:1px solid ${border}; padding:12px 14px; border-radius:10px; color:${color}; font-size:13px; font-weight:600;">
+      ${escapeHtml(oauthBanner.text)}
+    </div>
+  `
+}
+
+export function renderGoogleAccountsModalShellHTML({ isPro = true, oauthBanner = null } = {}) {
+  const guideText = 'Kết nối tài khoản Google để tạo phòng Google Meet và tự động đồng bộ video ghi hình về bài học. Phòng cũ luôn đồng bộ bằng đúng tài khoản đã tạo ra nó.'
+  const bannerHtml = renderOAuthBannerHTML(oauthBanner, { isPro })
 
   if (isPro) {
     return `
       <div class="ap-gacc-shell">
-        ${bannerHtml}
+        <div id="google-oauth-banner-slot">${bannerHtml}</div>
         <div class="ap-gacc-notice">
           <div class="ap-gacc-notice-title"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Tài khoản Google Meet</div>
           <div>${guideText}</div>
@@ -162,7 +162,7 @@ export function renderGoogleAccountsModalShellHTML({ isPro = true, oauthBanner =
 
   return `
     <div style="display:flex; flex-direction:column; gap:14px;">
-      ${bannerHtml}
+      <div id="google-oauth-banner-slot">${bannerHtml}</div>
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px; font-size:13px; color:#334155; line-height:1.5;">
         <strong style="color:#0f172a;"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Tài khoản Google Meet:</strong> ${guideText}
       </div>
@@ -360,12 +360,32 @@ export function renderGoogleAccountsListHTML(accountsState = {}, { isPro = true 
   }).join('')
 }
 
-export function openGoogleAccountsModal({ onChange, oauthBanner = null } = {}) {
-  const isPro = isAdminProUI()
-  let isOpen = true
-  let requestId = 0
+function isContainerConnected(container) {
+  if (!container) return false
+  if (typeof container.isConnected === 'boolean') return container.isConnected
+  if (typeof document !== 'undefined' && typeof document.contains === 'function') {
+    return document.contains(container)
+  }
+  return true
+}
 
-  const modalState = {
+export function mountGoogleAccountsPanel(
+  container,
+  { isPro = isAdminProUI(), oauthBanner = null, onChange, isActive = () => true } = {}
+) {
+  if (!container) {
+    return {
+      reload: () => Promise.resolve(),
+      destroy: () => {},
+      setBanner: () => {}
+    }
+  }
+
+  let destroyed = false
+  let requestId = 0
+  let currentBanner = oauthBanner || null
+
+  const panelState = {
     loading: true,
     error: '',
     accounts: [],
@@ -374,40 +394,37 @@ export function openGoogleAccountsModal({ onChange, oauthBanner = null } = {}) {
     busyIds: new Set()
   }
 
-  openModal(
-    'Tài khoản Google',
-    renderGoogleAccountsModalShellHTML({ isPro, oauthBanner }),
-    null,
-    {
-      cancelLabel: 'Đóng',
-      contentClass: isPro ? 'ap-gacc-modal' : 'google-accounts-modal',
-      contentStyle: 'max-width:680px;',
-      bodyStyle: 'max-height:72vh; overflow-y:auto;',
-      onClose: () => {
-        isOpen = false
-      }
+  container.innerHTML = renderGoogleAccountsModalShellHTML({ isPro, oauthBanner: currentBanner })
+
+  const listContainer = container.querySelector('#google-accounts-list-container')
+  const redirectGuideEl = container.querySelector('#google-redirect-uri-guide')
+  const connectBtn = container.querySelector('#btn-google-account-connect')
+  const bannerSlot = container.querySelector('#google-oauth-banner-slot')
+
+  const isAlive = () => {
+    if (destroyed) return false
+    if (typeof isActive === 'function' && !isActive()) return false
+    if (!isContainerConnected(container)) return false
+    if (!listContainer) return false
+    if (typeof container.querySelector === 'function') {
+      if (container.querySelector('#google-accounts-list-container') !== listContainer) return false
     }
-  )
-
-  const listContainer = document.getElementById('google-accounts-list-container')
-  const redirectGuideEl = document.getElementById('google-redirect-uri-guide')
-  const connectBtn = document.getElementById('btn-google-account-connect')
-
-  const isAlive = () =>
-    isOpen && Boolean(listContainer) && document.getElementById('google-accounts-list-container') === listContainer
+    return true
+  }
 
   const renderRedirectGuide = () => {
     if (!redirectGuideEl || !isAlive()) return
-    const highlight = oauthBanner?.reason === 'redirect_uri_mismatch'
+    const highlight = currentBanner?.reason === 'redirect_uri_mismatch'
     redirectGuideEl.innerHTML = renderRedirectUriGuideHTML({
-      redirectUri: modalState.redirectUri,
+      redirectUri: panelState.redirectUri,
       highlight,
       isPro
     })
-    const copyBtn = redirectGuideEl.querySelector('#btn-copy-google-redirect-uri')
+    const copyBtn = redirectGuideEl.querySelector?.('#btn-copy-google-redirect-uri')
     if (copyBtn) {
       copyBtn.onclick = async () => {
-        const uri = copyBtn.getAttribute('data-uri') || modalState.redirectUri
+        if (!isAlive()) return
+        const uri = copyBtn.getAttribute('data-uri') || panelState.redirectUri
         const ok = await copyToClipboard(uri)
         showToast(ok ? 'Đã sao chép Redirect URI' : 'Không thể sao chép tự động', ok ? 'success' : 'warning')
       }
@@ -415,8 +432,8 @@ export function openGoogleAccountsModal({ onChange, oauthBanner = null } = {}) {
   }
 
   const startConnectFlow = async (triggerBtn = null) => {
-    if (modalState.connecting) return
-    modalState.connecting = true
+    if (!isAlive() || panelState.connecting) return
+    panelState.connecting = true
     const prevHtml = triggerBtn ? triggerBtn.innerHTML : ''
     if (triggerBtn) {
       triggerBtn.disabled = true
@@ -425,8 +442,9 @@ export function openGoogleAccountsModal({ onChange, oauthBanner = null } = {}) {
     if (connectBtn && connectBtn !== triggerBtn) connectBtn.disabled = true
 
     try {
-      const returnHash = window.location.hash || '#curriculum'
+      const returnHash = window.location.hash || '#integrations'
       const res = await api.startGoogleConnect(returnHash)
+      if (!isAlive()) return
       if (res?.authUrl) {
         window.location.href = res.authUrl
         return
@@ -434,7 +452,7 @@ export function openGoogleAccountsModal({ onChange, oauthBanner = null } = {}) {
       throw new Error('Không nhận được liên kết xác thực Google')
     } catch (err) {
       showToast(`Không thể mở đăng nhập Google: ${err?.message || 'Lỗi không xác định'}`, 'error')
-      modalState.connecting = false
+      panelState.connecting = false
       if (isAlive()) {
         if (triggerBtn) {
           triggerBtn.disabled = false
@@ -450,27 +468,28 @@ export function openGoogleAccountsModal({ onChange, oauthBanner = null } = {}) {
   }
 
   const bindListEvents = () => {
-    if (!listContainer) return
+    if (!isAlive()) return
 
     const retryBtn = listContainer.querySelector?.('#btn-google-accounts-retry')
     if (retryBtn) retryBtn.onclick = () => loadAccounts()
 
     listContainer.querySelectorAll?.('.btn-google-account-default')?.forEach(btn => {
       btn.onclick = async () => {
+        if (!isAlive()) return
         const accountId = btn.dataset?.accountId || btn.getAttribute?.('data-account-id')
-        if (!accountId || modalState.busyIds.has(accountId)) return
-        modalState.busyIds.add(accountId)
+        if (!accountId || panelState.busyIds.has(accountId)) return
+        panelState.busyIds.add(accountId)
         renderList()
         try {
           await api.setDefaultGoogleAccount(accountId)
-          modalState.busyIds.delete(accountId)
+          panelState.busyIds.delete(accountId)
           showToast('Đã đổi tài khoản Google mặc định', 'success')
-          if (isAlive()) await loadAccounts()
+          await loadAccounts()
           onChange?.()
         } catch (err) {
           showToast(`Đặt mặc định thất bại: ${err?.message || 'Lỗi không xác định'}`, 'error')
         } finally {
-          if (modalState.busyIds.delete(accountId) && isAlive()) renderList()
+          if (panelState.busyIds.delete(accountId) && isAlive()) renderList()
         }
       }
     })
@@ -481,12 +500,13 @@ export function openGoogleAccountsModal({ onChange, oauthBanner = null } = {}) {
 
     listContainer.querySelectorAll?.('.btn-google-account-delete')?.forEach(btn => {
       btn.onclick = async () => {
+        if (!isAlive()) return
         const accountId = btn.dataset?.accountId || btn.getAttribute?.('data-account-id')
-        if (!accountId || modalState.busyIds.has(accountId)) return
-        const acc = modalState.accounts.find(a => String(a?.id) === accountId)
+        if (!accountId || panelState.busyIds.has(accountId)) return
+        const acc = panelState.accounts.find(a => String(a?.id) === accountId)
         const emailLabel = acc?.email || 'tài khoản này'
 
-        modalState.busyIds.add(accountId)
+        panelState.busyIds.add(accountId)
         renderList()
         try {
           const confirmed = await mochiConfirm({
@@ -501,6 +521,7 @@ export function openGoogleAccountsModal({ onChange, oauthBanner = null } = {}) {
             await api.deleteGoogleAccount(accountId, false)
           } catch (err) {
             if (err?.status === 409 && (err?.code === 'PENDING_SESSIONS_EXIST' || err?.details?.pendingSessions)) {
+              if (!isAlive()) return
               const count = resolvePendingConflictCount(err, acc)
               const forceConfirmed = await mochiConfirm({
                 title: 'Tài khoản còn phòng chờ đồng bộ',
@@ -515,14 +536,14 @@ export function openGoogleAccountsModal({ onChange, oauthBanner = null } = {}) {
             }
           }
 
-          modalState.busyIds.delete(accountId)
+          panelState.busyIds.delete(accountId)
           showToast(`Đã xoá ${emailLabel}`, 'success')
-          if (isAlive()) await loadAccounts()
+          await loadAccounts()
           onChange?.()
         } catch (err) {
           showToast(`Xoá tài khoản thất bại: ${err?.message || 'Lỗi không xác định'}`, 'error')
         } finally {
-          if (modalState.busyIds.delete(accountId) && isAlive()) renderList()
+          if (panelState.busyIds.delete(accountId) && isAlive()) renderList()
         }
       }
     })
@@ -530,31 +551,86 @@ export function openGoogleAccountsModal({ onChange, oauthBanner = null } = {}) {
 
   const renderList = () => {
     if (!isAlive()) return
-    listContainer.innerHTML = renderGoogleAccountsListHTML(modalState, { isPro })
+    listContainer.innerHTML = renderGoogleAccountsListHTML(panelState, { isPro })
     bindListEvents()
   }
 
   const loadAccounts = async () => {
+    if (!isAlive()) return
     const myReqId = ++requestId
-    modalState.loading = true
-    modalState.error = ''
+    panelState.loading = true
+    panelState.error = ''
     renderList()
 
     try {
       const res = await api.getGoogleAccounts()
       if (!isAlive() || myReqId !== requestId) return
-      modalState.loading = false
-      modalState.accounts = Array.isArray(res?.accounts) ? res.accounts : []
-      modalState.redirectUri = String(res?.redirectUri || '')
+      panelState.loading = false
+      panelState.accounts = Array.isArray(res?.accounts) ? res.accounts : []
+      panelState.redirectUri = String(res?.redirectUri || '')
       renderRedirectGuide()
       renderList()
     } catch (err) {
       if (!isAlive() || myReqId !== requestId) return
-      modalState.loading = false
-      modalState.error = err?.message || 'Không thể tải danh sách tài khoản Google.'
+      panelState.loading = false
+      panelState.error = err?.message || 'Không thể tải danh sách tài khoản Google.'
       renderList()
     }
   }
 
+  const setBanner = (banner) => {
+    currentBanner = banner || null
+    if (!isAlive()) return
+    if (bannerSlot) {
+      bannerSlot.innerHTML = renderOAuthBannerHTML(currentBanner, { isPro })
+    }
+    renderRedirectGuide()
+  }
+
+  const destroy = () => {
+    destroyed = true
+    requestId++
+    if (connectBtn) connectBtn.onclick = null
+  }
+
   loadAccounts()
+
+  return { reload: loadAccounts, destroy, setBanner }
+}
+
+export function openGoogleAccountsModal({ onChange, oauthBanner = null } = {}) {
+  const isPro = isAdminProUI()
+  let isOpen = true
+  let panel = null
+
+  openModal(
+    'Tài khoản Google',
+    '',
+    null,
+    {
+      cancelLabel: 'Đóng',
+      contentClass: isPro ? 'ap-gacc-modal' : 'google-accounts-modal',
+      contentStyle: 'max-width:680px;',
+      bodyStyle: 'max-height:72vh; overflow-y:auto;',
+      onClose: () => {
+        isOpen = false
+        panel?.destroy?.()
+      }
+    }
+  )
+
+  const modalContainer = document.getElementById('modal-container')
+  const modalBody = modalContainer?.querySelector?.('.modal-body')
+  const panelContainer = modalBody || {
+    isConnected: true,
+    set innerHTML(_) {},
+    querySelector: sel => (sel?.startsWith('#') ? document.getElementById(sel.slice(1)) : null)
+  }
+
+  panel = mountGoogleAccountsPanel(panelContainer, {
+    isPro,
+    oauthBanner,
+    onChange,
+    isActive: () => isOpen
+  })
 }

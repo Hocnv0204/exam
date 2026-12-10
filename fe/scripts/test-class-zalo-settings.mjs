@@ -40,6 +40,8 @@ const {
   validateSlotsForm,
   readSlotsFromRows,
   SCHEDULE_ROW_SELECTOR,
+  renderZaloCard,
+  renderScheduleCard,
   renderZaloCards,
   renderZaloCardBodyHTML,
   renderScheduleCardBodyHTML,
@@ -135,22 +137,36 @@ test('validateSlotsForm từ chối dữ liệu sai: thứ, giờ, end<=start, g
   assert.equal(validateSlotsForm(tooMany).ok, false)
 })
 
-test('renderZaloCards tạo đúng khung 2 thẻ cho cả Pro và Classic', () => {
-  const proHtml = renderZaloCards(true)
-  const classicHtml = renderZaloCards(false)
+test('renderZaloCard, renderScheduleCard và renderZaloCards tạo đúng khung cho cả Pro và Classic', () => {
+  for (const isPro of [true, false]) {
+    const zaloDefault = renderZaloCard(isPro)
+    assert.match(zaloDefault, /id="zalo-config-card"/)
+    assert.match(zaloDefault, /id="zalo-config-body"/)
+    assert.match(zaloDefault, /Bot Zalo của lớp/)
+    assert.doesNotMatch(zaloDefault, /id="btn-zalo-manage-bots"/, 'Mặc định không render nút Quản lý bot Zalo')
 
-  for (const html of [proHtml, classicHtml]) {
-    assert.match(html, /id="zalo-config-card"/)
-    assert.match(html, /id="btn-zalo-manage-bots"/)
-    assert.match(html, /Quản lý bot Zalo/)
-    assert.match(html, /id="zalo-config-body"/)
-    assert.match(html, /id="class-schedule-card"/)
-    assert.match(html, /id="class-schedule-body"/)
-    assert.match(html, /Bot Zalo của lớp/)
-    assert.match(html, /Lịch học hằng tuần/)
+    const zaloWithBtn = renderZaloCard(isPro, { showManageBots: true })
+    assert.match(zaloWithBtn, /id="btn-zalo-manage-bots"/)
+    assert.match(zaloWithBtn, /href="#integrations"/)
+    assert.match(zaloWithBtn, /Quản lý bot Zalo/)
+
+    const scheduleHtml = renderScheduleCard(isPro)
+    assert.match(scheduleHtml, /id="class-schedule-card"/)
+    assert.match(scheduleHtml, /id="class-schedule-body"/)
+    assert.match(scheduleHtml, /Lịch học hằng tuần/)
+    assert.doesNotMatch(scheduleHtml, /id="zalo-config-card"/)
+
+    const bothDefault = renderZaloCards(isPro)
+    assert.match(bothDefault, /id="zalo-config-card"/)
+    assert.match(bothDefault, /id="class-schedule-card"/)
+    assert.doesNotMatch(bothDefault, /id="btn-zalo-manage-bots"/)
+
+    const bothWithBtn = renderZaloCards(isPro, { showManageBots: true })
+    assert.match(bothWithBtn, /id="btn-zalo-manage-bots"/)
   }
-  assert.match(proHtml, /ap-tab-card/)
-  assert.doesNotMatch(classicHtml, /ap-tab-card/)
+
+  assert.match(renderZaloCards(true), /ap-tab-card/)
+  assert.doesNotMatch(renderZaloCards(false), /ap-tab-card/)
 })
 
 test('renderZaloCardBodyHTML hiển thị đúng các trạng thái và escape XSS', () => {
@@ -623,16 +639,12 @@ test('zalo-bots-modal: hàm thuần renderZaloBotsModalShellHTML & renderBotsLis
   }
 })
 
-test('bindZaloSettings: lỗi api.getZaloBots không làm hỏng thẻ và nút Quản lý bot Zalo mở modal', async () => {
+test('bindZaloSettings: chạy được khi chỉ có thẻ Zalo hoặc chỉ có thẻ lịch, lỗi getZaloBots không làm hỏng thẻ, destroy chặn async cũ', async () => {
   const prevDoc = globalThis.document
   const prevGetClassZalo = api.getClassZalo
   const prevGetZaloBots = api.getZaloBots
 
-  let manageClickHandler = null
-  const zaloCard = {
-    classList: { contains: cls => cls === 'ap-tab-card' },
-    querySelector: sel => (sel === '#btn-zalo-manage-bots' ? { set onclick(fn) { manageClickHandler = fn }, get onclick() { return manageClickHandler } } : null)
-  }
+  const zaloCard = { classList: { contains: cls => cls === 'ap-tab-card' } }
   const zaloBody = {
     innerHTML: '',
     querySelector: () => null,
@@ -641,13 +653,12 @@ test('bindZaloSettings: lỗi api.getZaloBots không làm hỏng thẻ và nút 
   const scheduleCard = { classList: { contains: cls => cls === 'ap-tab-card' } }
   const scheduleBody = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] }
 
+  // 1. Chỉ có thẻ Zalo (như trang #integrations)
   globalThis.document = {
     ...prevDoc,
     getElementById(id) {
       if (id === 'zalo-config-card') return zaloCard
       if (id === 'zalo-config-body') return zaloBody
-      if (id === 'class-schedule-card') return scheduleCard
-      if (id === 'class-schedule-body') return scheduleBody
       return null
     }
   }
@@ -663,14 +674,61 @@ test('bindZaloSettings: lỗi api.getZaloBots không làm hỏng thẻ và nút 
   }
 
   try {
-    bindZaloSettings('cls-bots-err')
+    const handle = bindZaloSettings('cls-bots-err')
+    assert.equal(typeof handle.reload, 'function')
+    assert.equal(typeof handle.destroy, 'function')
     await new Promise(r => setImmediate(r))
     await new Promise(r => setImmediate(r))
 
     assert.match(zaloBody.innerHTML, /Chưa liên kết nhóm Zalo/)
     assert.match(zaloBody.innerHTML, /id="btn-zalo-create-code"/)
     assert.doesNotMatch(zaloBody.innerHTML, /Không tải được cấu hình Bot Zalo/)
-    assert.equal(typeof manageClickHandler, 'function')
+
+    // 2. Chỉ có thẻ lịch (như trang #class-details), getZaloBots không được gọi
+    let botsCalledForScheduleOnly = false
+    api.getZaloBots = async () => {
+      botsCalledForScheduleOnly = true
+      return { bots: [] }
+    }
+    api.getClassZalo = async () => ({
+      botConfigured: true,
+      config: null,
+      pendingCode: null,
+      schedule: [{ weekday: 2, startTime: '18:00', endTime: '19:30', note: 'Phòng B' }]
+    })
+    globalThis.document = {
+      ...prevDoc,
+      getElementById(id) {
+        if (id === 'class-schedule-card') return scheduleCard
+        if (id === 'class-schedule-body') return scheduleBody
+        return null
+      }
+    }
+    const schedHandle = bindZaloSettings('cls-sched-only')
+    await new Promise(r => setImmediate(r))
+    await new Promise(r => setImmediate(r))
+
+    assert.equal(botsCalledForScheduleOnly, false)
+    assert.match(scheduleBody.innerHTML, /Phòng B/)
+    assert.match(scheduleBody.innerHTML, /id="btn-schedule-save"/)
+
+    // 3. destroy() chặn async đang bay
+    let resolveSlow
+    api.getClassZalo = () => new Promise(r => { resolveSlow = r })
+    const slowHandle = bindZaloSettings('cls-slow')
+    const snapshotBeforeResolve = scheduleBody.innerHTML
+    slowHandle.destroy()
+    resolveSlow({
+      botConfigured: true,
+      config: null,
+      pendingCode: null,
+      schedule: [{ weekday: 7, startTime: '09:00', note: 'STALE_SHOULD_NOT_RENDER' }]
+    })
+    await new Promise(r => setImmediate(r))
+    assert.equal(scheduleBody.innerHTML, snapshotBeforeResolve)
+    assert.doesNotMatch(scheduleBody.innerHTML, /STALE_SHOULD_NOT_RENDER/)
+    schedHandle.destroy()
+    handle.destroy()
   } finally {
     globalThis.document = prevDoc
     api.getClassZalo = prevGetClassZalo

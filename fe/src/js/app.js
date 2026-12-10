@@ -81,7 +81,8 @@ const adminDarkRoutes = new Set([
   'student-details',
   'student-report',
   'assignment-review',
-  'weekly-calendar'
+  'weekly-calendar',
+  'integrations'
 ])
 
 // Student routes re-themed to navy by the student theme (2026-10-30: extended
@@ -207,7 +208,8 @@ const routes = {
   'exam-room': { render: renderExamRoomView, bind: bindExamRoomEvents },
   'exam-proctoring': { loader: () => import('./views/exam-proctoring.js'), renderName: 'renderExamProctoringView', bindName: 'bindExamProctoringEvents' },
   'tuition-ledger': { render: renderTuitionLedgerView, bind: bindTuitionLedgerEvents },
-  'activity-logs': { render: renderActivityLogsView, bind: bindActivityLogsEvents }
+  'activity-logs': { render: renderActivityLogsView, bind: bindActivityLogsEvents },
+  integrations: { loader: () => import('./views/integrations.js'), renderName: 'renderIntegrationsView', bindName: 'bindIntegrationsEvents' }
 }
 
 let routeSeq = 0
@@ -292,7 +294,7 @@ async function router() {
 
   // Route Guard: Access Control based on Role
   if (state.token && state.user && !isPublicSharedReport) {
-    const adminOnlyRoutes = ['admin-dashboard', 'students', 'grade-blocks', 'classes', 'classes-admin', 'curriculum', 'create-homework', 'homework', 'homework-mgmt', 'admin-history', 'question-bank', 'question-appeals', 'exam-proctoring', 'tuition-ledger', 'activity-logs', 'trial-management']
+    const adminOnlyRoutes = ['admin-dashboard', 'students', 'grade-blocks', 'classes', 'classes-admin', 'curriculum', 'create-homework', 'homework', 'homework-mgmt', 'admin-history', 'question-bank', 'question-appeals', 'exam-proctoring', 'tuition-ledger', 'activity-logs', 'trial-management', 'integrations']
     const studentOnlyRoutes = ['student-dashboard', 'my-classes', 'my-homeworks', 'homework-attempt', 'history', 'exam-room', 'attendance', 'achievements']
 
     if (state.user.role === 'STUDENT' && adminOnlyRoutes.includes(hash)) {
@@ -702,9 +704,15 @@ async function router() {
           }
           const msg = modalMod.formatGoogleOAuthReturnMessage(parsed)
           toastMod.showToast(msg.text, msg.tone, { duration: 6000 })
-          modalMod.openGoogleAccountsModal({
-            oauthBanner: { ...msg, reason: parsed.reason }
-          })
+          const oauthBanner = { ...msg, reason: parsed.reason }
+          // Trang "Kết nối & Bot" đã có sẵn panel Google: hiện banner tại chỗ thay vì mở modal.
+          if (hash === 'integrations') {
+            return import('./views/integrations.js').then(pageMod => {
+              if (isStale()) return
+              if (!pageMod.showGoogleOAuthBanner?.(oauthBanner)) modalMod.openGoogleAccountsModal({ oauthBanner })
+            })
+          }
+          modalMod.openGoogleAccountsModal({ oauthBanner })
         })
         .catch(err => console.warn('[Router] google oauth return handler failed:', err?.message))
     }

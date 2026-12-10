@@ -16,7 +16,7 @@ import { renderCurriculumTabHTML, bindCurriculumTabEvents, ensureCurriculumLoade
 import { isAdminProUI } from '../ui-flag.js'
 import { mochiConfirm, mochiPrompt } from '../components/mochi-dialog.js'
 import { renderClassPublicIntroCard, bindClassPublicIntroCard } from './class-public-intro.js'
-import { renderZaloCards, bindZaloSettings } from './class-zalo-settings.js'
+import { renderScheduleCard, bindZaloSettings } from './class-zalo-settings.js'
 
 if (typeof document !== 'undefined' && document.head) { import('../../css/admin-pro/pages/classes.css') }
 
@@ -1211,18 +1211,17 @@ function renderProSettingsTabHTML(currentClass) {
         ${renderClassPublicIntroCard(currentClass)}
       </div>
 
-      <!-- Cột Phải: Bot Telegram & Vùng nguy hiểm -->
+      <!-- Cột Phải: Kết nối & Bot, Lịch học & Vùng nguy hiểm -->
       <div class="ap-settings-right-col">
-        <!-- Bot Telegram -->
-        <div class="card ap-tab-card" id="telegram-config-card">
-          <h2 class="ap-card-section-title" style="margin-bottom:12px;">
-            <i class="fa-brands fa-telegram" style="color:var(--ap-blue);"></i> Bot Telegram của lớp
-          </h2>
-          <div id="telegram-config-body">
-            <div style="color:var(--ap-muted); font-size:14px; font-weight:600;">Đang tải cấu hình Telegram...</div>
-          </div>
+        <div class="card ap-tab-card ap-integrations-handoff">
+          <p class="ap-integrations-handoff-text">
+            Kết nối nhóm Zalo/Telegram của lớp đã chuyển sang
+            <a href="#integrations?classId=${encodeURIComponent(currentClass.id)}" class="ap-integrations-handoff-link">
+              <i class="fa-solid fa-plug" aria-hidden="true"></i> Kết nối &amp; Bot
+            </a>
+          </p>
         </div>
-        ${renderZaloCards(true)}
+        ${renderScheduleCard(true)}
 
         <!-- Danger Zone -->
         <div class="card ap-tab-card ap-danger-zone-card">
@@ -1836,16 +1835,15 @@ function renderSettingsTabHTML(currentClass) {
         </form>
       </div>
 
-      <!-- Telegram Bot Config Card -->
-      <div class="card" id="telegram-config-card" style="padding:24px; border-radius:16px;">
-        <h2 style="font-family:var(--font-heading); font-size:18px; font-weight:700; color:#0f172a; margin:0 0 16px 0; display:flex; align-items:center; gap:8px;">
-          <i class="fa-brands fa-telegram" style="color:#0088cc;"></i> Cấu hình Bot Telegram
-        </h2>
-        <div id="telegram-config-body">
-          <div style="color:#64748b;">Đang tải cấu hình Telegram...</div>
-        </div>
+      <div class="card" style="padding:16px 20px; border-radius:16px; background:#f8fafc; border:1px solid #e2e8f0;">
+        <p style="margin:0; font-size:14px; color:#334155; font-weight:600; display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
+          <span>Kết nối nhóm Zalo/Telegram của lớp đã chuyển sang</span>
+          <a href="#integrations?classId=${encodeURIComponent(currentClass.id)}" style="min-height:44px; padding:6px 14px; font-size:13px; font-weight:700; color:#0066cc; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; text-decoration:none; display:inline-flex; align-items:center; gap:6px; box-sizing:border-box;">
+            <i class="fa-solid fa-plug" aria-hidden="true"></i> Kết nối &amp; Bot
+          </a>
+        </p>
       </div>
-      ${renderZaloCards(false)}
+      ${renderScheduleCard(false)}
 
       <!-- Danger Zone Card -->
       <div class="card" style="padding:24px; border-radius:16px; border:1px solid #fee2e2; background:#fffafa;">
@@ -2007,7 +2005,7 @@ function markScopeLoaded(classId, scope) {
 }
 
 // Dispatcher: tab -> loader tương ứng (settings không cần API upfront,
-// telegram config đã lazy trong bindTelegramConfigEvents)
+// lịch học hằng tuần đã lazy trong bindZaloSettings)
 function loadTabData(tab, classId, currentClass, force = false) {
   switch (tab) {
     case 'students':
@@ -3682,8 +3680,7 @@ function bindSettingsTabEvents(classId, currentClass) {
     }
   }
 
-  // 2. Telegram config
-  bindTelegramConfigEvents(classId)
+  // 2. Lịch học hằng tuần
   bindZaloSettings(classId)
 
   // 3. Archive class button
@@ -3782,123 +3779,6 @@ function showEditClassModal(currentClass) {
       return false
     }
   })
-}
-
-// ---------------------------------------------------------
-// TELEGRAM BOT HELPERS
-// ---------------------------------------------------------
-async function loadTelegramConfig(classId) {
-  try {
-    const config = await api.getTelegramConfig(classId)
-    return config
-  } catch (e) {
-    console.error('Failed to load telegram config:', e)
-    return null
-  }
-}
-
-async function bindTelegramConfigEvents(classId) {
-  const bodyEl = document.getElementById('telegram-config-body')
-  if (!bodyEl) return
-
-  const config = await loadTelegramConfig(classId)
-  renderTelegramConfigUI(classId, config, bodyEl)
-
-  bodyEl.querySelectorAll('.btn-copy-link').forEach(btn => {
-    btn.onclick = () => {
-      const text = btn.getAttribute('data-copy') || ''
-      navigator.clipboard.writeText(text).then(() => {
-        showToast('Đã sao chép lệnh vào clipboard', 'success')
-      }).catch(() => {
-        showToast('Sao chép thất bại', 'error')
-      })
-    }
-  })
-}
-
-function renderTelegramConfigUI(classId, config, container) {
-  const botUsername = (window.TELEGRAM_BOT_USERNAME || 'MyExamSystemBot').startsWith('@')
-    ? window.TELEGRAM_BOT_USERNAME || 'MyExamSystemBot'
-    : `@${window.TELEGRAM_BOT_USERNAME || 'MyExamSystemBot'}`
-
-  if (!config) {
-    container.innerHTML = `
-      <div style="background:#f8fafc; border:1px dashed #cbd5e1; padding:18px; border-radius:12px;">
-        <p style="margin:0 0 8px 0; color:#334155; font-weight:700;">Chưa liên kết Telegram</p>
-        <p style="margin:0 0 12px 0; color:#64748b; font-size:13px; line-height:1.5;">
-          Để nhận thông báo nộp bài và tóm tắt điểm danh, mời bot <strong>${botUsername}</strong> vào nhóm/kênh của lớp và gõ lệnh:
-        </p>
-        <div style="display:flex; align-items:center; gap:8px; background:#ffffff; border:1px solid #e2e8f0; padding:8px 12px; border-radius:8px; max-width:500px;">
-          <code style="flex:1; font-family:monospace; color:#0f172a; font-size:13px;">/link ${classId}</code>
-          <button class="btn-copy-link" data-copy="/link ${classId}" style="padding:6px 14px; font-size:12px; border-radius:8px; cursor:pointer; background:#0066cc; border:none; color:#ffffff; font-weight:600;">Copy</button>
-        </div>
-      </div>
-    `
-    return
-  }
-
-  const statusLabel = config.is_enabled ? 'Đang bật' : 'Đã tắt'
-  const statusColor = config.is_enabled ? '#10b981' : '#94a3b8'
-
-  container.innerHTML = `
-    <div style="background:#f8fafc; border:1px solid #e2e8f0; padding:18px; border-radius:12px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
-        <div>
-          <div style="color:#334155; font-weight:700; font-size:15px;">Nhóm/kênh: <span style="color:#0f172a;">${escapeHtml(config.chat_title || 'N/A')}</span></div>
-          <div style="color:#64748b; font-size:13px; margin-top:4px;">Chat ID: <span style="font-family:monospace;">${escapeHtml(config.chat_id)}</span></div>
-          <div style="color:#64748b; font-size:13px; margin-top:4px;">Trạng thái: <span style="color:${statusColor}; font-weight:700;">${statusLabel}</span></div>
-        </div>
-        <div style="display:flex; gap:10px; flex-wrap:wrap;">
-          <button class="btn-toggle-telegram" data-enabled="${!config.is_enabled}" style="padding:8px 16px; font-size:13px; border-radius:8px; cursor:pointer; background:${config.is_enabled ? '#f1f5f9' : '#0066cc'}; border:none; color:${config.is_enabled ? '#0f172a' : '#ffffff'}; font-weight:600;">
-            ${config.is_enabled ? 'Tắt thông báo' : 'Bật thông báo'}
-          </button>
-          <button class="btn-unlink-telegram" style="padding:8px 16px; font-size:13px; border-radius:8px; cursor:pointer; background:#fee2e2; border:1px solid #fecaca; color:#b91c1c; font-weight:600;">
-            Hủy liên kết
-          </button>
-        </div>
-      </div>
-    </div>
-  `
-
-  const toggleBtn = container.querySelector('.btn-toggle-telegram')
-  if (toggleBtn) {
-    toggleBtn.onclick = async () => {
-      const enabled = toggleBtn.getAttribute('data-enabled') === 'true'
-      showToast('Đang cập nhật cấu hình Telegram...', 'info')
-      try {
-        const updated = await api.updateTelegramConfig({
-          classId,
-          chatId: config.chat_id,
-          chatTitle: config.chat_title,
-          isEnabled: enabled,
-        })
-        showToast('Đã cập nhật trạng thái thông báo', 'success')
-        renderTelegramConfigUI(classId, updated, container)
-      } catch (e) {
-        showToast(`Cập nhật thất bại: ${e.message}`, 'error')
-      }
-    }
-  }
-
-  const unlinkBtn = container.querySelector('.btn-unlink-telegram')
-  if (unlinkBtn) {
-    unlinkBtn.onclick = async () => {
-      if (!(await mochiConfirm({
-        title: 'Hủy liên kết Telegram?',
-        message: 'Bạn có chắc muốn hủy liên kết Telegram của lớp học này?',
-        confirmLabel: 'Hủy liên kết',
-        tone: 'primary'
-      }))) return
-      showToast('Đang hủy liên kết...', 'info')
-      try {
-        await api.deleteTelegramConfig(classId)
-        showToast('Đã hủy liên kết Telegram', 'success')
-        renderTelegramConfigUI(classId, null, container)
-      } catch (e) {
-        showToast(`Hủy liên kết thất bại: ${e.message}`, 'error')
-      }
-    }
-  }
 }
 
 function escapeHtml(str) {

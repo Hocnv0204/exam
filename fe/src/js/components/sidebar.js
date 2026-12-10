@@ -113,7 +113,8 @@ const ADMIN_PRO_GROUPS = [
     label: 'Tài chính & hệ thống',
     items: [
       { route: 'tuition-ledger', label: 'Học phí', icon: 'fa-receipt', routes: ['tuition-ledger'] },
-      { route: 'activity-logs', label: 'Nhật ký hoạt động', icon: 'fa-clipboard-list', routes: ['activity-logs'] }
+      { route: 'activity-logs', label: 'Nhật ký hoạt động', icon: 'fa-clipboard-list', routes: ['activity-logs'] },
+      { route: 'integrations', label: 'Kết nối & Bot', icon: 'fa-plug', routes: ['integrations'] }
     ]
   }
 ]
@@ -207,6 +208,9 @@ export function renderClassicSidebar(currentRoute) {
         </div>
         <div class="nav-item ${currentRoute === 'activity-logs' ? 'active' : ''}" onclick="window.location.hash='#activity-logs'">
           <i class="fa-solid fa-clipboard-list"></i> Nhật ký hoạt động
+        </div>
+        <div class="nav-item ${currentRoute === 'integrations' ? 'active' : ''}" onclick="window.location.hash='#integrations'">
+          <i class="fa-solid fa-plug"></i> Kết nối & Bot
         </div>
       ` : `
         <div class="nav-section-title">Dành cho học sinh</div>
