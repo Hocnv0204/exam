@@ -5,7 +5,7 @@ import { api } from '../api.js'
 import { showToast } from '../components/toast.js'
 import { mochiConfirm } from '../components/mochi-dialog.js'
 import { showAddBalanceModal, showEditBalanceModal } from './student-mgmt.js'
-import { buildScoreTrendPoints } from './report/progress-report.js'
+import { buildScoreTrendPoints, scoreLabelBelow } from './report/progress-report.js'
 import {
   TRANSACTION_TYPE_LABELS,
   presetRange,
@@ -218,16 +218,19 @@ function renderScoreChartCardBody(scoreTrend, classAverage) {
     `
   }
 
-  const width = 600
   const height = 214
   const padLeft = 40
   const padRight = 16
   const padTop = 20
   const padBottom = 34
-  const chartW = width - padLeft - padRight
-  const chartH = height - padTop - padBottom
   const insetX = 20
   const n = points.length
+  // Mỗi bài cần tối thiểu MIN_STEP px để nhãn điểm không đè nhau; nhiều bài thì biểu đồ rộng ra và cuộn ngang.
+  const MIN_STEP = 34
+  const width = Math.max(600, padLeft + padRight + insetX * 2 + (n - 1) * MIN_STEP)
+  const chartW = width - padLeft - padRight
+  const chartH = height - padTop - padBottom
+  const step = n > 1 ? (chartW - insetX * 2) / (n - 1) : chartW
 
   const getY = (score) => {
     const s = Math.max(0, Math.min(10, Number(score) || 0))
@@ -263,21 +266,21 @@ function renderScoreChartCardBody(scoreTrend, classAverage) {
     ? `<polyline fill="none" class="ap-svg-polyline" points="${coords.map((p) => `${p.x},${p.y}`).join(' ')}"></polyline>`
     : ''
 
-  const showValues = n <= 16
-  const dots = coords.map((p) => {
-    const labelY = p.score >= 9.2 ? p.y + 18 : p.y - 10
+  const dots = coords.map((p, i) => {
+    const labelY = scoreLabelBelow(coords, i) ? p.y + 18 : p.y - 10
     return `
       <g>
         <title>${escapeDetailsHtml(p.shortDate)} · ${escapeDetailsHtml(p.title)} · ${escapeDetailsHtml(formatScoreComma(p.score))}/10</title>
         <circle cx="${p.x}" cy="${p.y}" r="5" class="ap-svg-dot"></circle>
-        ${showValues ? `<text x="${p.x}" y="${labelY}" class="ap-svg-val" text-anchor="middle">${escapeDetailsHtml(formatScoreComma(p.score))}</text>` : ''}
+        <text x="${p.x}" y="${labelY}" class="ap-svg-val" text-anchor="middle">${escapeDetailsHtml(formatScoreComma(p.score))}</text>
       </g>
     `
   }).join('')
 
-  const labelStep = n <= 10 ? 1 : Math.ceil(n / 8)
+  // Nhãn ngày cần ~44px: thưa ra theo khoảng cách thực giữa các bài.
+  const labelStep = step >= 44 ? 1 : Math.ceil(44 / step)
   const xLabels = coords.map((p, i) => {
-    const show = i === n - 1 || (i % labelStep === 0 && (i === 0 || n - 1 - i >= Math.ceil(labelStep / 2)))
+    const show = i === n - 1 || (i % labelStep === 0 && (i === 0 || n - 1 - i >= labelStep))
     if (!show) return ''
     return `<text x="${p.x}" y="${height - 10}" class="ap-svg-xlabel" text-anchor="middle">${escapeDetailsHtml(p.shortDate)}</text>`
   }).join('')
@@ -295,7 +298,7 @@ function renderScoreChartCardBody(scoreTrend, classAverage) {
       ${legendHtml}
     </div>
     <div class="ap-score-scroll">
-    <svg class="ap-score-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeDetailsHtml(ariaLabel)}">
+    <svg class="ap-score-svg" viewBox="0 0 ${width} ${height}"${width > 600 ? ` style="min-width:${Math.round(width * 0.8)}px"` : ''} role="img" aria-label="${escapeDetailsHtml(ariaLabel)}">
       <title>${escapeDetailsHtml(ariaLabel)}</title>
       ${gridLines}
       ${classLine}

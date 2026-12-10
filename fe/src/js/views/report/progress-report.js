@@ -346,6 +346,17 @@ export function buildScoreTrendPoints(scoreTrend) {
     })
 }
 
+/** Nhãn điểm ghi dưới chấm ở "đáy" (thấp hơn TB hai điểm kề) hoặc sát mép trên, để không đè lên đường nối. */
+export function scoreLabelBelow(coords, i) {
+  const p = coords[i]
+  if (p.score >= 9.2) return true
+  if (p.score <= 0.8) return false
+  const neighbours = [coords[i - 1], coords[i + 1]].filter(Boolean)
+  if (neighbours.length === 0) return false
+  const avg = neighbours.reduce((acc, q) => acc + q.score, 0) / neighbours.length
+  return p.score < avg
+}
+
 function shortDateLabel(point) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(point.date || ''))
   if (m) return `${m[3]}/${m[2]}`
@@ -364,16 +375,17 @@ function renderScoreTrendSvg(scoreTrend, classAverage) {
     return '<div class="pr-chart-empty"><p class="pr-empty-note">Chưa có bài làm nào trong kỳ.</p></div>'
   }
 
-  const width = 600
   const height = 220
   const padLeft = 40
   const padRight = 24
   const padTop = 22
   const padBottom = 36
+  const n = points.length
+  // Nhiều bài: biểu đồ rộng ra (mỗi bài ≥34px) và cuộn ngang thay vì ẩn nhãn điểm.
+  const width = Math.max(600, padLeft + padRight + 40 + (n - 1) * 34)
 
   const chartW = width - padLeft - padRight
   const chartH = height - padTop - padBottom
-  const n = points.length
 
   const getY = (score) => {
     const s = Math.max(0, Math.min(10, Number(score) || 0))
@@ -414,26 +426,26 @@ function renderScoreTrendSvg(scoreTrend, classAverage) {
   }
 
   // Nhiều bài thì bỏ bớt nhãn điểm/ngày để không chồng chữ; tooltip vẫn có đủ.
-  const showValues = n <= 20
-  const labelStep = n <= 10 ? 1 : Math.ceil(n / 8)
-  const studentDots = coords.map(p => `
+  const step = n > 1 ? (chartW - 40) / (n - 1) : chartW
+  const labelStep = step >= 44 ? 1 : Math.ceil(44 / step)
+  const studentDots = coords.map((p, i) => `
     <g>
       <title>${formatDate(p.date || p.submittedAt)} · ${escapeHtml(p.title)} · ${formatScore(p.score)}/10</title>
       <circle cx="${p.x}" cy="${p.y}" r="4" fill="var(--pr-primary, #6a4cf0)" stroke="#ffffff" stroke-width="2" />
-      ${showValues ? `<text x="${p.x}" y="${p.y - 8}" font-size="11" font-weight="700" text-anchor="middle" fill="var(--pr-ink, #1e293b)">${formatScore(p.score)}</text>` : ''}
+      <text x="${p.x}" y="${scoreLabelBelow(coords, i) ? p.y + 18 : p.y - 8}" font-size="11" font-weight="700" text-anchor="middle" fill="var(--pr-ink, #1e293b)">${formatScore(p.score)}</text>
     </g>
   `).join('')
 
   const xLabels = coords.map((p, i) => {
     // Luôn hiện nhãn bài cuối; nhãn theo bước không được đứng quá sát nhãn cuối.
-    const show = i === n - 1 || (i % labelStep === 0 && (i === 0 || n - 1 - i >= Math.ceil(labelStep / 2)))
+    const show = i === n - 1 || (i % labelStep === 0 && (i === 0 || n - 1 - i >= labelStep))
     if (!show) return ''
     return `<text x="${p.x}" y="${height - 10}" font-size="11" text-anchor="middle" fill="var(--pr-muted, #64748b)">${escapeHtml(shortDateLabel(p))}</text>`
   }).join('')
 
   return `
-    <div class="pr-chart-wrapper">
-      <svg class="pr-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Biểu đồ đường điểm từng bài trong kỳ">
+    <div class="pr-chart-wrapper" style="overflow-x:auto;">
+      <svg class="pr-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Biểu đồ đường điểm từng bài trong kỳ"${width > 600 ? ` style="min-width:${Math.round(width * 0.8)}px"` : ''}>
         <title>Biểu đồ đường điểm từng bài trong kỳ</title>
         ${gridLines}
         ${classLine}

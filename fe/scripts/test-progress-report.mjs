@@ -518,3 +518,21 @@ test('Biểu đồ escape tên bài trong tooltip và báo trống khi chưa là
   const empty = renderProgressReport({ summary: {}, scoreTrend: [] }, base)
   assert.match(empty, /Chưa có bài làm nào trong kỳ/)
 })
+
+test('Biểu đồ nhiều bài (22) vẫn hiện đủ nhãn điểm, rộng ra để cuộn ngang', () => {
+  const scoreTrend = Array.from({ length: 22 }, (_, i) => ({
+    homeworkTitle: `Bài ${i + 1}`, score: 5 + (i % 5) * 0.7, maxScore: 10, isBest: true,
+    date: `2026-11-${String(i + 2).padStart(2, '0')}`
+  }))
+  const html = renderProgressReport({ summary: {}, scoreTrend, classAverage: { averageScore: 5.9 } }, { variant: 'pro', canEditNotes: false })
+  const svg = html.match(/<svg class="pr-chart-svg"[\s\S]*?<\/svg>/)[0]
+  const valueLabels = svg.match(/font-weight="700" text-anchor="middle"/g) || []
+  assert.equal(valueLabels.length, 22)
+  assert.match(svg, /style="min-width:\d+px"/)
+})
+
+test('scoreLabelBelow: đáy ghi dưới, đỉnh ghi trên, sát mép trên/dưới đảo chiều', async () => {
+  const { scoreLabelBelow } = await import('../src/js/views/report/progress-report.js')
+  const c = [6.3, 7.4, 6.5, 4.4, 9.5, 0.5, 7].map(score => ({ score }))
+  assert.deepEqual(c.map((_, i) => scoreLabelBelow(c, i)), [true, false, false, true, true, false, false])
+})
