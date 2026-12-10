@@ -312,11 +312,56 @@ function renderGoalNext(notes) {
 }
 
 /**
- * Vẽ biểu đồ đường SVG thuần cho điểm trung bình tuần (kèm đường TB lớp nét đứt).
+ * Điểm từng bài trong kỳ để vẽ biểu đồ: lấy lượt tốt nhất mỗi bài (giống bảng bài kiểm tra),
+ * quy về thang 10, sắp theo ngày nộp tăng dần.
  */
-function renderWeeklyTrendSvg(weeklyTrend, classAverage) {
-  if (!Array.isArray(weeklyTrend) || weeklyTrend.length === 0) {
-    return '<div class="pr-chart-empty"><p class="pr-empty-note">Chưa có dữ liệu xu hướng theo tuần.</p></div>'
+export function buildScoreTrendPoints(scoreTrend) {
+  const raw = Array.isArray(scoreTrend) ? scoreTrend : []
+  const hasIsBestFlag = raw.some(item => item?.isBest === true)
+  const items = hasIsBestFlag ? raw.filter(item => item?.isBest === true) : raw
+  return items
+    .map((item, idx) => {
+      const scaled = Number(item?.scaledScore)
+      const score = Number(item?.score)
+      const maxScore = Number(item?.maxScore)
+      let score10 = null
+      if (item?.scaledScore !== null && item?.scaledScore !== undefined && Number.isFinite(scaled)) score10 = scaled
+      else if (Number.isFinite(score) && Number.isFinite(maxScore) && maxScore > 0) score10 = (score / maxScore) * 10
+      else if (Number.isFinite(score)) score10 = score
+      if (score10 === null) return null
+      return {
+        idx,
+        score: Math.max(0, Math.min(10, Math.round(score10 * 100) / 100)),
+        date: item?.date || '',
+        submittedAt: item?.submittedAt || '',
+        title: item?.homeworkTitle || 'Bài làm'
+      }
+    })
+    .filter(Boolean)
+    .sort((a, b) => {
+      const ak = String(a.submittedAt || a.date)
+      const bk = String(b.submittedAt || b.date)
+      if (ak !== bk) return ak.localeCompare(bk)
+      return a.idx - b.idx
+    })
+}
+
+function shortDateLabel(point) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(point.date || ''))
+  if (m) return `${m[3]}/${m[2]}`
+  const d = new Date(point.submittedAt)
+  if (Number.isNaN(d.getTime())) return ''
+  const vn = d.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' })
+  return vn
+}
+
+/**
+ * Vẽ biểu đồ đường SVG thuần cho điểm từng bài trong kỳ (kèm đường ngang TB lớp cả kỳ nét đứt).
+ */
+function renderScoreTrendSvg(scoreTrend, classAverage) {
+  const points = buildScoreTrendPoints(scoreTrend)
+  if (points.length === 0) {
+    return '<div class="pr-chart-empty"><p class="pr-empty-note">Chưa có bài làm nào trong kỳ.</p></div>'
   }
 
   const width = 600
@@ -328,16 +373,18 @@ function renderWeeklyTrendSvg(weeklyTrend, classAverage) {
 
   const chartW = width - padLeft - padRight
   const chartH = height - padTop - padBottom
-  const n = weeklyTrend.length
+  const n = points.length
 
   const getY = (score) => {
     const s = Math.max(0, Math.min(10, Number(score) || 0))
     return Math.round((padTop + chartH - (s / 10) * chartH) * 10) / 10
   }
 
+  // Lùi điểm đầu/cuối vào trong để nhãn điểm không đè lên số trục Y hay bị cắt mép phải.
+  const insetX = 20
   const getX = (i) => {
     if (n <= 1) return padLeft + chartW / 2
-    return Math.round((padLeft + (i / (n - 1)) * chartW) * 10) / 10
+    return Math.round((padLeft + insetX + (i / (n - 1)) * (chartW - insetX * 2)) * 10) / 10
   }
 
   // Các đường gióng ngang trục y (0, 2.5, 5, 7.5, 10)
@@ -351,65 +398,52 @@ function renderWeeklyTrendSvg(weeklyTrend, classAverage) {
     `
   }).join('')
 
-  // Tọa độ điểm của học sinh
-  const studentPoints = []
-  weeklyTrend.forEach((w, i) => {
-    if (w.averageScore !== null && w.averageScore !== undefined && Number.isFinite(Number(w.averageScore))) {
-      studentPoints.push({ x: getX(i), y: getY(w.averageScore), score: Number(w.averageScore) })
-    }
-  })
+  // TB lớp cả kỳ: chỉ có một con số cho cả kỳ nên vẽ thành đường ngang tham khảo.
+  const clsRaw = classAverage?.averageScore
+  const hasClassAvg = clsRaw !== null && clsRaw !== undefined && Number.isFinite(Number(clsRaw))
+  const classLine = hasClassAvg
+    ? `<line x1="${padLeft}" y1="${getY(clsRaw)}" x2="${width - padRight}" y2="${getY(clsRaw)}" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4,4"><title>TB lớp cả kỳ: ${formatScore(Number(clsRaw))}</title></line>`
+    : ''
 
-  // Tọa độ điểm trung bình lớp
-  const classPoints = []
-  weeklyTrend.forEach((w, i) => {
-    const clsScore = w.classAverageScore ?? classAverage?.averageScore
-    if (clsScore !== null && clsScore !== undefined && Number.isFinite(Number(clsScore))) {
-      classPoints.push({ x: getX(i), y: getY(clsScore), score: Number(clsScore) })
-    }
-  })
-
-  let classPolyline = ''
-  if (classPoints.length >= 2) {
-    const pts = classPoints.map(p => `${p.x},${p.y}`).join(' ')
-    classPolyline = `<polyline fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4,4" points="${pts}" />`
-  }
+  const coords = points.map((p, i) => ({ ...p, x: getX(i), y: getY(p.score) }))
 
   let studentPolyline = ''
-  if (studentPoints.length >= 2) {
-    const pts = studentPoints.map(p => `${p.x},${p.y}`).join(' ')
+  if (coords.length >= 2) {
+    const pts = coords.map(p => `${p.x},${p.y}`).join(' ')
     studentPolyline = `<polyline fill="none" stroke="var(--pr-primary, #6a4cf0)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${pts}" />`
   }
 
-  const studentDots = studentPoints.map(p => `
-    <circle cx="${p.x}" cy="${p.y}" r="4" fill="var(--pr-primary, #6a4cf0)" stroke="#ffffff" stroke-width="2" />
-    <text x="${p.x}" y="${p.y - 8}" font-size="11" font-weight="700" text-anchor="middle" fill="var(--pr-ink, #1e293b)">${formatScore(p.score)}</text>
+  // Nhiều bài thì bỏ bớt nhãn điểm/ngày để không chồng chữ; tooltip vẫn có đủ.
+  const showValues = n <= 20
+  const labelStep = n <= 10 ? 1 : Math.ceil(n / 8)
+  const studentDots = coords.map(p => `
+    <g>
+      <title>${formatDate(p.date || p.submittedAt)} · ${escapeHtml(p.title)} · ${formatScore(p.score)}/10</title>
+      <circle cx="${p.x}" cy="${p.y}" r="4" fill="var(--pr-primary, #6a4cf0)" stroke="#ffffff" stroke-width="2" />
+      ${showValues ? `<text x="${p.x}" y="${p.y - 8}" font-size="11" font-weight="700" text-anchor="middle" fill="var(--pr-ink, #1e293b)">${formatScore(p.score)}</text>` : ''}
+    </g>
   `).join('')
 
-  const xLabels = weeklyTrend.map((w, i) => {
-    const x = getX(i)
-    let label = ''
-    if (w.weekStart) {
-      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(w.weekStart))
-      label = m ? `${m[3]}/${m[2]}` : String(w.weekStart).slice(5)
-    } else {
-      label = `T${i + 1}`
-    }
-    return `<text x="${x}" y="${height - 10}" font-size="11" text-anchor="middle" fill="var(--pr-muted, #64748b)">${label}</text>`
+  const xLabels = coords.map((p, i) => {
+    // Luôn hiện nhãn bài cuối; nhãn theo bước không được đứng quá sát nhãn cuối.
+    const show = i === n - 1 || (i % labelStep === 0 && (i === 0 || n - 1 - i >= Math.ceil(labelStep / 2)))
+    if (!show) return ''
+    return `<text x="${p.x}" y="${height - 10}" font-size="11" text-anchor="middle" fill="var(--pr-muted, #64748b)">${escapeHtml(shortDateLabel(p))}</text>`
   }).join('')
 
   return `
     <div class="pr-chart-wrapper">
-      <svg class="pr-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Biểu đồ đường điểm trung bình theo tuần">
-        <title>Biểu đồ đường điểm trung bình theo tuần</title>
+      <svg class="pr-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Biểu đồ đường điểm từng bài trong kỳ">
+        <title>Biểu đồ đường điểm từng bài trong kỳ</title>
         ${gridLines}
-        ${classPolyline}
+        ${classLine}
         ${studentPolyline}
         ${studentDots}
         ${xLabels}
       </svg>
       <div class="pr-chart-legend">
-        <span class="pr-legend-item"><span class="pr-legend-dot pr-legend-dot--student"></span> Điểm học sinh</span>
-        <span class="pr-legend-item"><span class="pr-legend-line pr-legend-line--class"></span> TB lớp (tham khảo)</span>
+        <span class="pr-legend-item"><span class="pr-legend-dot pr-legend-dot--student"></span> Điểm từng bài (lượt cao nhất)</span>
+        ${hasClassAvg ? '<span class="pr-legend-item"><span class="pr-legend-line pr-legend-line--class"></span> TB lớp cả kỳ (tham khảo)</span>' : ''}
       </div>
     </div>
   `
@@ -639,7 +673,7 @@ export function renderProgressReport(report = {}, opts = {}) {
   }
 
   // 4. Kết quả học tập
-  const weeklyTrendSvgHtml = renderWeeklyTrendSvg(report.weeklyTrend, report.classAverage)
+  const scoreTrendSvgHtml = renderScoreTrendSvg(report.scoreTrend, report.classAverage)
 
   // Bảng bài kiểm tra/bài thi trong kỳ:
   // Lấy lượt isBest; nếu không có cờ isBest thì lấy toàn bộ; ưu tiên type EXAM rồi các bài khác; tối đa 12
@@ -732,8 +766,8 @@ export function renderProgressReport(report = {}, opts = {}) {
     <section class="pr-section pr-academic">
       <h2 class="pr-section-title"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Kết quả học tập</h2>
       <div class="pr-chart-box">
-        <h3 class="pr-card-title"><i class="fa-solid fa-timeline" aria-hidden="true"></i> Tiến trình điểm theo tuần</h3>
-        ${weeklyTrendSvgHtml}
+        <h3 class="pr-card-title"><i class="fa-solid fa-timeline" aria-hidden="true"></i> Tiến trình điểm theo bài</h3>
+        ${scoreTrendSvgHtml}
       </div>
       <div class="pr-card pr-tests-box">
         <h3 class="pr-card-title"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Bài kiểm tra &amp; Bài thi trong kỳ</h3>

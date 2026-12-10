@@ -312,8 +312,11 @@ test('renderProgressReport: hiển thị đầy đủ 6 mục với ký hiệu �
 
   // 5. Kết quả học tập (SVG inline & bảng bài thi)
   assert.match(html, /<svg class="pr-chart-svg"/)
-  assert.match(html, /<title>Biểu đồ đường điểm trung bình theo tuần<\/title>/)
-  assert.match(html, /aria-label="Biểu đồ đường điểm trung bình theo tuần"/)
+  assert.match(html, /<title>Biểu đồ đường điểm từng bài trong kỳ<\/title>/)
+  assert.match(html, /aria-label="Biểu đồ đường điểm từng bài trong kỳ"/)
+  assert.match(html, /Tiến trình điểm theo bài/)
+  assert.match(html, /TB lớp cả kỳ \(tham khảo\)/)
+  assert.doesNotMatch(html, /Tiến trình điểm theo tuần/)
   assert.match(html, /Đề thi giữa kỳ 1/)
   assert.match(html, /Đạt ✓/)
 
@@ -372,7 +375,9 @@ test('renderProgressReport với dữ liệu backend cũ: không in NaN, undefin
   // Khối thiếu hiển thị thông báo trung tính
   assert.match(html, /Chưa có kỳ trước để so sánh/)
   assert.match(html, /Chưa có dữ liệu điểm danh/)
-  assert.match(html, /Chưa có dữ liệu xu hướng theo tuần/)
+  // Không cần weeklyTrend: biểu đồ vẽ từ scoreTrend (1 bài) và không có đường TB lớp khi thiếu classAverage.
+  assert.match(html, /<svg class="pr-chart-svg"/)
+  assert.doesNotMatch(html, /TB lớp cả kỳ/)
   assert.match(html, /Chưa có dữ liệu phân tích mức độ tư duy/)
   assert.match(html, /Chưa phát hiện dạng bài sai lặp lại/)
 })
@@ -487,4 +492,29 @@ test('isEmpty: hiển thị khung trống thân thiện nhưng vẫn có đầu 
   assert.match(html, /Chuyên cần &amp; Bài tập/)
   assert.match(html, /Chưa có đủ dữ liệu bài làm trong kỳ/)
   assert.match(html, /pr-empty-box/)
+})
+
+
+test('Biểu đồ vẽ từng bài (lượt cao nhất), sắp theo ngày, không lấy TB tuần', async () => {
+  const { buildScoreTrendPoints } = await import('../src/js/views/report/progress-report.js')
+  const pts = buildScoreTrendPoints([
+    { homeworkTitle: 'B', score: 8.5, maxScore: 10, isBest: true, date: '2026-12-04', submittedAt: '2026-12-04T10:00:00Z' },
+    { homeworkTitle: 'A', score: 3, maxScore: 10, isBest: false, date: '2026-11-12', submittedAt: '2026-11-12T01:00:00Z' },
+    { homeworkTitle: 'A', score: 6.1, maxScore: 10, isBest: true, date: '2026-11-12', submittedAt: '2026-11-12T02:00:00Z' },
+    { homeworkTitle: 'C', score: 15, maxScore: 20, isBest: true, date: '2026-11-13', submittedAt: '2026-11-13T02:00:00Z' },
+    { homeworkTitle: 'D', scaledScore: 7.4, score: 37, maxScore: 50, isBest: true, date: '2026-12-04', submittedAt: '2026-12-04T03:00:00Z' }
+  ])
+  assert.deepEqual(pts.map(p => [p.title, p.score]), [['A', 6.1], ['C', 7.5], ['D', 7.4], ['B', 8.5]])
+  // Không có cờ isBest → lấy tất cả; điểm hỏng bị bỏ qua.
+  assert.equal(buildScoreTrendPoints([{ score: 7 }, { score: 'x' }, null]).length, 1)
+  assert.deepEqual(buildScoreTrendPoints(undefined), [])
+})
+
+test('Biểu đồ escape tên bài trong tooltip và báo trống khi chưa làm bài', () => {
+  const base = { variant: 'pro', canEditNotes: false }
+  const withXss = renderProgressReport({ summary: {}, scoreTrend: [{ homeworkTitle: '<img onerror=x>', score: 5, maxScore: 10, isBest: true, date: '2026-11-02' }] }, base)
+  assert.doesNotMatch(withXss, /<img onerror/)
+  assert.match(withXss, /&lt;img onerror=x&gt;/)
+  const empty = renderProgressReport({ summary: {}, scoreTrend: [] }, base)
+  assert.match(empty, /Chưa có bài làm nào trong kỳ/)
 })
