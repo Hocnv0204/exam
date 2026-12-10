@@ -116,3 +116,9 @@ verify_jwt = true
 
 [functions.zalo-reminders]
 verify_jwt = false
+
+[functions.google-oauth]
+verify_jwt = false
+
+[functions.google-accounts]
+verify_jwt = true

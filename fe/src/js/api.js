@@ -459,6 +459,7 @@ async function request(endpoint, options = {}) {
       const errWithMeta = new Error(errMsg)
       errWithMeta.status = response.status
       if (typeof result.code === 'string' && result.code) errWithMeta.code = result.code
+      if (result.details !== undefined && result.details !== null) errWithMeta.details = result.details
       if (response.status === 401 || errMsg.includes('Authorization') || errMsg.includes('Unauthorized')) {
         if (!isPublicEndpoint) {
           logout()
@@ -617,9 +618,15 @@ export const api = {
   publishTrialLesson: (lessonId, videoUrl) => request('trial-management', { method: 'PATCH', body: JSON.stringify({ lessonId, action: 'publish', videoUrl }), silent: true }),
   revokeTrialLesson: (lessonId) => request('trial-management', { method: 'PATCH', body: JSON.stringify({ lessonId, action: 'revoke' }), silent: true }),
   deleteLesson: (lessonId) => request(`create-lesson?lessonId=${lessonId}`, { method: 'DELETE' }),
-  createMeetSession: (lessonId, title) => request('meet-create', { method: 'POST', body: JSON.stringify({ lesson_id: lessonId, title }) }),
+  createMeetSession: (lessonId, title, googleAccountId) => request('meet-create', { method: 'POST', body: JSON.stringify({ lesson_id: lessonId, title, ...(googleAccountId ? { googleAccountId } : {}) }) }),
   getMeetSession: (lessonId) => request(`meet-create?lessonId=${lessonId}`, { method: 'GET', silent: true }),
   syncMeetNow: (lessonId) => request('meet-sync', { method: 'POST', body: JSON.stringify({ lesson_id: lessonId }) }),
+  // Quản lý nhiều tài khoản Google cho Google Meet (chỉ ADMIN; token lưu Vault ở backend).
+  getGoogleAccounts: () => request('google-accounts', { method: 'GET', silent: true }),
+  startGoogleConnect: (returnHash) => request('google-oauth?action=start', { method: 'POST', body: JSON.stringify({ returnHash }) }),
+  setDefaultGoogleAccount: (accountId) => request('google-accounts?action=set-default', { method: 'PUT', body: JSON.stringify({ accountId }) }),
+  deleteGoogleAccount: (accountId, force = false) => request(`google-accounts?action=delete&accountId=${encodeURIComponent(accountId)}&force=${force ? 'true' : 'false'}`, { method: 'DELETE' }),
+  importEnvGoogleAccount: () => request('google-accounts?action=import-env', { method: 'POST' }),
   generatePractice: (data) => request('question-bank?action=generate-practice', { method: 'POST', body: JSON.stringify(data) }),
   getWeakTopics: (params = {}) => {
     const sp = new URLSearchParams({ action: 'weak-topics' })

@@ -9,6 +9,7 @@ import { renderPdfViewer } from '../components/pdf-viewer.js'
 import { openAssignHomeworkModal } from '../components/assign-homework-modal.js'
 import { renderPaginationBar, bindPaginationEvents } from '../components/pagination.js'
 import { isAdminProUI } from '../ui-flag.js'
+import { openGoogleAccountsModal } from './google-accounts-modal.js'
 
 if (typeof document !== 'undefined' && document.head) {
   import('../../css/admin-pro/pages/classes.css')
@@ -153,6 +154,23 @@ function getCachedMeetSession(lessonId) {
 }
 function invalidateMeetSession(lessonId) {
   meetSessionCache.delete(lessonId)
+}
+let googleAccountsCache = null
+const GOOGLE_ACCOUNTS_CACHE_TTL = 30000
+function getCachedGoogleAccounts() {
+  if (googleAccountsCache && Date.now() - googleAccountsCache.fetchedAt < GOOGLE_ACCOUNTS_CACHE_TTL) {
+    return Promise.resolve(googleAccountsCache.accounts)
+  }
+  return api.getGoogleAccounts()
+    .then(res => {
+      const accounts = Array.isArray(res?.accounts) ? res.accounts : []
+      googleAccountsCache = { accounts, fetchedAt: Date.now() }
+      return accounts
+    })
+    .catch(() => [])
+}
+function invalidateGoogleAccountsCache() {
+  googleAccountsCache = null
 }
 let curriculumError = null
 let selectedLessonId = null
@@ -2264,8 +2282,46 @@ export function bindCurriculumTabEvents(classId, currentClass, onRefresh) {
     const lessonId = meetBox.getAttribute('data-lesson-id')
     const lessonTitle = meetBox.getAttribute('data-lesson-title') || ''
     const chIdForMeet = selectedChapterId
+    const isPro = isAdminProUI()
 
-    const renderNoMeet = () => {
+    const renderMeetAccountBarHTML = (accounts = []) => {
+      const defaultAcc = accounts.find(a => a.isDefault) || accounts[0] || null
+      const accLabel = defaultAcc
+        ? (defaultAcc.status === 'NEEDS_RECONNECT'
+          ? `${escapeHtml(defaultAcc.email)} (Cần kết nối lại)`
+          : escapeHtml(defaultAcc.email))
+        : 'Chưa kết nối'
+      if (isPro) {
+        return `
+          <div class="ap-meet-account-bar">
+            <span>Tài khoản Google: <span class="ap-meet-account-email">${accLabel}</span></span>
+            <span aria-hidden="true">·</span>
+            <button type="button" class="ap-meet-account-change btn-manage-google-accounts">Đổi</button>
+          </div>`
+      }
+      return `
+        <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; font-size:12.5px; color:#64748b; margin-top:6px;">
+          <span>Tài khoản Google: <strong style="color:#0f172a;">${accLabel}</strong></span>
+          <span aria-hidden="true">·</span>
+          <button type="button" class="btn-manage-google-accounts" style="min-height:44px; padding:4px 12px; font-size:12.5px; border-radius:6px; border:1px solid #cbd5e1; background:#ffffff; color:#2563eb; font-weight:600; cursor:pointer;">Đổi</button>
+        </div>`
+    }
+
+    const bindGoogleAccountModalTrigger = (container) => {
+      container.querySelectorAll('.btn-manage-google-accounts').forEach(btn => {
+        btn.addEventListener('click', () => {
+          openGoogleAccountsModal({
+            onChange: () => {
+              invalidateGoogleAccountsCache()
+              invalidateMeetSession(lessonId)
+              refreshUI()
+            }
+          })
+        })
+      })
+    }
+
+    const renderNoMeet = (accounts = []) => {
       meetBox.innerHTML = `
         <div class="lw-empty">
           <i class="fa-solid fa-film lw-empty-icon"></i>
@@ -2278,7 +2334,9 @@ export function bindCurriculumTabEvents(classId, currentClass, onRefresh) {
               <i class="fa-solid fa-video" aria-hidden="true"></i> Tạo buổi học Google Meet
             </button>
           </div>
+          ${renderMeetAccountBarHTML(accounts)}
         </div>`
+      bindGoogleAccountModalTrigger(meetBox)
       meetBox.querySelector('#btn-create-meet')?.addEventListener('click', async (e) => {
         const btnEl = e.currentTarget
         btnEl.disabled = true
@@ -2293,6 +2351,15 @@ export function bindCurriculumTabEvents(classId, currentClass, onRefresh) {
           refreshUI()
         } catch (err) {
           showToast(`Tạo buổi học thất bại: ${err.message}`, 'error')
+          if (err?.code === 'NO_GOOGLE_ACCOUNT' || err?.code === 'GOOGLE_RECONNECT_REQUIRED') {
+            openGoogleAccountsModal({
+              onChange: () => {
+                invalidateGoogleAccountsCache()
+                invalidateMeetSession(lessonId)
+                refreshUI()
+              }
+            })
+          }
           btnEl.disabled = false
           btnEl.innerHTML = '<i class="fa-solid fa-video" aria-hidden="true"></i> Tạo buổi học Google Meet'
         }
@@ -2305,7 +2372,11 @@ export function bindCurriculumTabEvents(classId, currentClass, onRefresh) {
       })
     }
 
-    const renderWaitingMeet = (session) => {
+    const renderWaitingMeet = (session, accounts = []) => {
+      const createdByEmail = session?.googleAccount?.email
+      const createdByHtml = createdByEmail
+        ? `<div class="${isPro ? 'ap-meet-created-by' : ''}" style="${isPro ? '' : 'font-size:12px; color:#64748b; margin-top:2px;'}">Tạo bằng: <strong>${escapeHtml(createdByEmail)}</strong></div>`
+        : ''
       meetBox.innerHTML = `
         <div class="lw-card lw-card--meet">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
@@ -2316,6 +2387,7 @@ export function bindCurriculumTabEvents(classId, currentClass, onRefresh) {
               <div style="min-width:0;">
                 <div class="lw-meet-title">Buổi học Google Meet đã sẵn sàng</div>
                 ${session.meeting_code ? `<div class="lw-meet-code">Mã phòng: <code>${escapeHtml(session.meeting_code)}</code></div>` : ''}
+                ${createdByHtml}
               </div>
             </div>
             <div class="lw-actions">
@@ -2341,8 +2413,10 @@ export function bindCurriculumTabEvents(classId, currentClass, onRefresh) {
               Sau khi kết thúc buổi học và bản ghi được xử lý xong, video sẽ tự động gắn vào bài học này (đồng bộ rạng sáng hàng ngày, tự thử lại nếu lỗi).
             </div>
           </div>
+          ${renderMeetAccountBarHTML(accounts)}
         </div>`
       bindCopyMeetLinkButtons(meetBox)
+      bindGoogleAccountModalTrigger(meetBox)
       // Nhập link thủ công: mở modal sửa bài học để dán video_url
       meetBox.querySelector('.btn-manual-video-link')?.addEventListener('click', () => {
         openVideoUrlModal(chIdForMeet, lessonId)
@@ -2394,16 +2468,19 @@ export function bindCurriculumTabEvents(classId, currentClass, onRefresh) {
       })
     }
 
-    getCachedMeetSession(lessonId)
-      .then(res => {
+    Promise.all([
+      getCachedMeetSession(lessonId).catch(() => null),
+      getCachedGoogleAccounts()
+    ])
+      .then(([res, accounts]) => {
         if (!res || !res.session) {
-          renderNoMeet()
+          renderNoMeet(accounts)
           return
         }
         // Session tồn tại nhưng video_url vẫn rỗng -> chờ đồng bộ
-        renderWaitingMeet(res.session)
+        renderWaitingMeet(res.session, accounts)
       })
-      .catch(() => renderNoMeet())
+      .catch(() => renderNoMeet([]))
   }
 
   // Scenario 3 bổ sung: nút xem bản gốc Google Drive khi video đã về
@@ -2415,11 +2492,13 @@ export function bindCurriculumTabEvents(classId, currentClass, onRefresh) {
         const rec = res?.recordings?.find(r => r.drive_url) || res?.recordings?.[0]
         const driveUrl = rec?.drive_url
         if (res?.session && driveUrl) {
+          const createdByEmail = res.session.googleAccount?.email
           originBox.innerHTML = `
             <div class="lw-origin">
               <span class="lw-origin-label">
                 <i class="fa-solid fa-circle-check"></i> Video tự động từ Google Meet
               </span>
+              ${createdByEmail ? `<span class="ap-meet-created-by" style="margin-top:0;">Tạo bằng: <strong>${escapeHtml(createdByEmail)}</strong></span>` : ''}
               <a href="${driveUrl}" target="_blank" rel="noopener noreferrer" class="lw-origin-link">
                 <i class="fa-solid fa-clock-rotate-left"></i> Xem bản gốc trên Google Drive
               </a>

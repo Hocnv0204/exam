@@ -683,6 +683,31 @@ async function router() {
         .then(data => { if (!isStale()) import('./components/progress-widgets.js').then(mod => mod.updateNavbarStreak(data)) })
         .catch(() => {})
     }
+    // Quay về sau OAuth kết nối tài khoản Google (spec 009): toast + mở lại modal + xoá params khỏi URL.
+    if (state.user?.role === 'ADMIN' && (params.get('google') === 'connected' || params.get('google') === 'error')) {
+      Promise.all([
+        import('./views/google-accounts-modal.js'),
+        import('./components/toast.js')
+      ])
+        .then(([modalMod, toastMod]) => {
+          if (isStale()) return
+          const parsed = modalMod.parseGoogleOAuthReturnFromHash(window.location.hash)
+          if (!parsed) return
+          if (window.history?.replaceState) {
+            window.history.replaceState(
+              null,
+              '',
+              `${window.location.pathname}${window.location.search}${parsed.cleanHash}`
+            )
+          }
+          const msg = modalMod.formatGoogleOAuthReturnMessage(parsed)
+          toastMod.showToast(msg.text, msg.tone, { duration: 6000 })
+          modalMod.openGoogleAccountsModal({
+            oauthBanner: { ...msg, reason: parsed.reason }
+          })
+        })
+        .catch(err => console.warn('[Router] google oauth return handler failed:', err?.message))
+    }
   }
 }
 

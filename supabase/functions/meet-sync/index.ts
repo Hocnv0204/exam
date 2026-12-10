@@ -3,7 +3,7 @@ import { createServiceRoleClient } from '../../shared/supabase-client.ts'
 import { requireAdmin } from '../../shared/auth-middleware.ts'
 import { handleCors, jsonResponse, errorResponse } from '../_shared/cors.ts'
 import {
-  getAccessToken,
+  getAccessTokenForAccount,
   listConferenceRecordsForSpace,
   listRecordings,
 } from '../_shared/google.ts'
@@ -16,6 +16,7 @@ interface MeetingSession {
   lesson_id: string | null
   space_name: string
   created_at: string
+  google_account_id: string | null
 }
 
 interface SyncOutcome {
@@ -47,7 +48,7 @@ serve(async (req: Request) => {
     // 2. Quét tối đa 20 sessions PENDING, ưu tiên last_synced_at cũ nhất.
     const { data: sessions, error: sessErr } = await supabase
       .from('meeting_sessions')
-      .select('id, lesson_id, space_name, created_at')
+      .select('id, lesson_id, space_name, created_at, google_account_id')
       .eq('status', 'PENDING')
       .order('last_synced_at', { ascending: true, nullsFirst: true })
       .order('created_at', { ascending: true })
@@ -58,13 +59,6 @@ serve(async (req: Request) => {
       return jsonResponse({ checked: 0, ready: 0, expired: 0, errors: 0 })
     }
 
-    let accessToken: string
-    try {
-      accessToken = await getAccessToken()
-    } catch (e) {
-      return errorResponse(`Google auth failed: ${(e as Error).message}`, 502)
-    }
-
     let ready = 0
     let expired = 0
     let errors = 0
@@ -73,27 +67,62 @@ serve(async (req: Request) => {
     const errorLessons: Array<{ lessonId: string | null; message: string }> = []
     const checkedLessonIdSet = new Set<string>()
 
-    // Quét song song có giới hạn: mỗi buổi cần vài lượt gọi Google API + DB,
-    // chạy tuần tự dễ vượt thời gian cho phép khi tồn nhiều buổi PENDING.
-    const SYNC_CONCURRENCY = 4
+    // Nhóm các buổi học theo google_account_id để mỗi tài khoản dùng đúng token của mình.
+    // Nếu 1 tài khoản lỗi xác thực, các phòng của tài khoản đó chỉ ghi last_error (giữ PENDING)
+    // và không làm ảnh hưởng các tài khoản khác.
     const sessionList = sessions as MeetingSession[]
-    for (let i = 0; i < sessionList.length; i += SYNC_CONCURRENCY) {
-      await Promise.all(sessionList.slice(i, i + SYNC_CONCURRENCY).map(async (s) => {
-        if (s.lesson_id) checkedLessonIdSet.add(s.lesson_id)
-        try {
-          const { outcome } = await syncSingleSession(supabase, accessToken, s, now)
-          if (outcome === 'READY') {
-            ready++
-            if (s.lesson_id) readyLessons.push({ lessonId: s.lesson_id, title: '' })
-          } else if (outcome === 'EXPIRED') {
-            expired++
-          }
-        } catch (e) {
+    const unassignedSessions: MeetingSession[] = []
+    const groupedByAccount = new Map<string, MeetingSession[]>()
+
+    for (const s of sessionList) {
+      if (s.lesson_id) checkedLessonIdSet.add(s.lesson_id)
+      if (!s.google_account_id) {
+        unassignedSessions.push(s)
+      } else {
+        const group = groupedByAccount.get(s.google_account_id) || []
+        group.push(s)
+        groupedByAccount.set(s.google_account_id, group)
+      }
+    }
+
+    for (const s of unassignedSessions) {
+      errors++
+      const errMsg = await recordSyncFailure(supabase, s.id, new Error('Chưa gán tài khoản Google'))
+      errorLessons.push({ lessonId: s.lesson_id, message: errMsg })
+    }
+
+    const SYNC_CONCURRENCY = 4
+    for (const [accountId, groupSessions] of groupedByAccount.entries()) {
+      let accessToken: string
+      try {
+        accessToken = await getAccessTokenForAccount(supabase, accountId)
+      } catch (authErr) {
+        for (const s of groupSessions) {
           errors++
-          const errMsg = await recordSyncFailure(supabase, s.id, e)
+          const errMsg = await recordSyncFailure(supabase, s.id, authErr)
           errorLessons.push({ lessonId: s.lesson_id, message: errMsg })
         }
-      }))
+        continue
+      }
+
+      // Quét song song có giới hạn trong cùng tài khoản.
+      for (let i = 0; i < groupSessions.length; i += SYNC_CONCURRENCY) {
+        await Promise.all(groupSessions.slice(i, i + SYNC_CONCURRENCY).map(async (s) => {
+          try {
+            const { outcome } = await syncSingleSession(supabase, accessToken, s, now)
+            if (outcome === 'READY') {
+              ready++
+              if (s.lesson_id) readyLessons.push({ lessonId: s.lesson_id, title: '' })
+            } else if (outcome === 'EXPIRED') {
+              expired++
+            }
+          } catch (e) {
+            errors++
+            const errMsg = await recordSyncFailure(supabase, s.id, e)
+            errorLessons.push({ lessonId: s.lesson_id, message: errMsg })
+          }
+        }))
+      }
     }
     const checkedLessonIds = [...checkedLessonIdSet]
 
@@ -135,14 +164,14 @@ async function handleManualSync(
   if (sessionId) {
     const { data } = await supabase
       .from('meeting_sessions')
-      .select('id, lesson_id, space_name, created_at')
+      .select('id, lesson_id, space_name, created_at, google_account_id')
       .eq('id', sessionId)
       .maybeSingle()
     target = (data as MeetingSession | null) || null
   } else {
     const { data } = await supabase
       .from('meeting_sessions')
-      .select('id, lesson_id, space_name, created_at')
+      .select('id, lesson_id, space_name, created_at, google_account_id')
       .eq('lesson_id', lessonId as string)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -151,11 +180,34 @@ async function handleManualSync(
   }
   if (!target) return errorResponse('Meeting session not found', 404)
 
+  if (!target.google_account_id) {
+    const errMsg = await recordSyncFailure(supabase, target.id, new Error('Chưa gán tài khoản Google'))
+    return jsonResponse({
+      checked: 1,
+      ready: 0,
+      expired: 0,
+      errors: 1,
+      outcome: 'ERROR',
+      code: 'NO_GOOGLE_ACCOUNT',
+      message: errMsg,
+    })
+  }
+
   let accessToken: string
   try {
-    accessToken = await getAccessToken()
+    accessToken = await getAccessTokenForAccount(supabase, target.google_account_id)
   } catch (e) {
-    return errorResponse(`Google auth failed: ${(e as Error).message}`, 502)
+    const errMsg = await recordSyncFailure(supabase, target.id, e)
+    const code = (e as { code?: string })?.code
+    return jsonResponse({
+      checked: 1,
+      ready: 0,
+      expired: 0,
+      errors: 1,
+      outcome: 'ERROR',
+      ...(code ? { code } : {}),
+      message: errMsg,
+    })
   }
 
   try {

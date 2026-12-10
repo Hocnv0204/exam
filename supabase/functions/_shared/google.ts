@@ -1,62 +1,170 @@
-// Module gọi Google Meet REST API dùng chung cho meet-create / meet-sync.
-// - Xin access_token từ refresh_token qua https://oauth2.googleapis.com/token
+// Module gọi Google Meet REST API & quản lý OAuth token theo từng tài khoản Google.
+// - Đọc refresh_token mã hoá từ Supabase Vault qua RPC fn_google_account_token
+// - Cache access_token theo accountId trong isolate (~1h)
+// - Đánh dấu NEEDS_RECONNECT khi refresh lỗi invalid_grant
 // - Wrap fetch tới https://meet.googleapis.com/v2/...
-// - Tự động gộp phân trang (pageToken) theo meet.md §2.1
+
+import {
+  AccountTokenCache,
+  GoogleAuthError,
+  isInvalidGrantError,
+} from './google-logic.ts'
+
+export * from './google-logic.ts'
 
 const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const MEET_API_BASE = 'https://meet.googleapis.com'
 
-export interface GoogleEnv {
+export interface GoogleOAuthClientEnv {
   clientId: string
   clientSecret: string
-  refreshToken: string
 }
 
-export function getGoogleEnv(): GoogleEnv {
+export function getGoogleOAuthClientEnv(): GoogleOAuthClientEnv {
   const clientId = Deno.env.get('GOOGLE_CLIENT_ID') || ''
   const clientSecret = Deno.env.get('GOOGLE_CLIENT_SECRET') || ''
-  const refreshToken = Deno.env.get('GOOGLE_REFRESH_TOKEN') || ''
-  if (!clientId || !clientSecret || !refreshToken) {
-    throw new Error(
-      'Missing Google OAuth env (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN). ' +
-        'Run: supabase secrets set GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... GOOGLE_REFRESH_TOKEN=...',
+  if (!clientId || !clientSecret) {
+    throw new GoogleAuthError(
+      'GOOGLE_AUTH_FAILED',
+      'Thiếu cấu hình GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET.',
     )
   }
-  return { clientId, clientSecret, refreshToken }
+  return { clientId, clientSecret }
 }
 
-// Cache access_token ở module scope (sống theo isolate) để cron quét 20
-// sessions không phải xin token lại cho mỗi session (token sống ~1h).
-let cachedToken: { value: string; expiresAt: number } | null = null
+const tokenCache = new AccountTokenCache()
 
-export async function getAccessToken(): Promise<string> {
-  if (cachedToken && Date.now() < cachedToken.expiresAt - 60_000) {
-    return cachedToken.value
-  }
-  const { clientId, clientSecret, refreshToken } = getGoogleEnv()
+export function clearCachedAccessToken(accountId: string): void {
+  tokenCache.delete(accountId)
+}
+
+export async function exchangeRefreshToken(
+  refreshToken: string,
+  clientId?: string,
+  clientSecret?: string,
+): Promise<{ accessToken: string; expiresIn: number; scope?: string; rawErrorStatus?: number; rawErrorBody?: string }> {
+  const env = clientId && clientSecret ? { clientId, clientSecret } : getGoogleOAuthClientEnv()
   const res = await fetch(OAUTH_TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
+      client_id: env.clientId,
+      client_secret: env.clientSecret,
       refresh_token: refreshToken,
       grant_type: 'refresh_token',
     }).toString(),
   })
   if (!res.ok) {
     const text = await res.text()
-    throw new Error(`Google OAuth refresh failed (${res.status}): ${text}`)
+    const err = new Error(`Google OAuth refresh failed (${res.status})`) as Error & {
+      status?: number
+      bodyText?: string
+    }
+    err.status = res.status
+    err.bodyText = text
+    throw err
   }
-  const body = (await res.json()) as { access_token?: string; expires_in?: number; error?: string }
+  const body = (await res.json()) as {
+    access_token?: string
+    expires_in?: number
+    scope?: string
+  }
   if (!body.access_token) {
-    throw new Error(`Google OAuth refresh returned no access_token: ${JSON.stringify(body)}`)
+    throw new Error('Google OAuth refresh returned no access_token')
   }
-  cachedToken = {
-    value: body.access_token,
-    expiresAt: Date.now() + (body.expires_in || 3600) * 1000,
+  return {
+    accessToken: body.access_token,
+    expiresIn: body.expires_in || 3600,
+    scope: body.scope,
   }
-  return cachedToken.value
+}
+
+export async function getDefaultAccount(
+  svc: any,
+): Promise<{ id: string; email: string }> {
+  const { data, error } = await svc
+    .from('google_accounts')
+    .select('id, email, status')
+    .eq('is_default', true)
+    .maybeSingle()
+
+  if (error) {
+    throw new GoogleAuthError('GOOGLE_AUTH_FAILED', `Không thể đọc tài khoản Google mặc định: ${error.message}`)
+  }
+  if (!data) {
+    throw new GoogleAuthError('NO_GOOGLE_ACCOUNT', 'Chưa kết nối tài khoản Google')
+  }
+  if (data.status !== 'ACTIVE') {
+    throw new GoogleAuthError(
+      'GOOGLE_RECONNECT_REQUIRED',
+      `Tài khoản ${data.email} cần kết nối lại`,
+      { accountId: data.id, email: data.email },
+    )
+  }
+  return { id: data.id, email: data.email }
+}
+
+export async function getAccessTokenForAccount(
+  svc: any,
+  accountId: string,
+): Promise<string> {
+  if (!accountId) {
+    throw new GoogleAuthError('NO_GOOGLE_ACCOUNT', 'Chưa gán tài khoản Google')
+  }
+
+  const cached = tokenCache.get(accountId)
+  if (cached) return cached
+
+  const { data, error } = await svc.rpc('fn_google_account_token', { p_id: accountId })
+  if (error) {
+    throw new GoogleAuthError('GOOGLE_AUTH_FAILED', `Không thể đọc token tài khoản Google: ${error.message}`, {
+      accountId,
+    })
+  }
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { refresh_token?: string; status?: string; email?: string }
+    | null
+  if (!row || !row.refresh_token) {
+    throw new GoogleAuthError('NO_GOOGLE_ACCOUNT', 'Không tìm thấy tài khoản Google', { accountId })
+  }
+  if (row.status !== 'ACTIVE') {
+    throw new GoogleAuthError(
+      'GOOGLE_RECONNECT_REQUIRED',
+      `Tài khoản ${row.email || ''} cần kết nối lại`.trim(),
+      { accountId, email: row.email },
+    )
+  }
+
+  try {
+    const refreshed = await exchangeRefreshToken(row.refresh_token)
+    tokenCache.set(accountId, refreshed.accessToken, refreshed.expiresIn)
+    return refreshed.accessToken
+  } catch (err: unknown) {
+    const e = err as Error & { status?: number; bodyText?: string }
+    if (e.status && isInvalidGrantError(e.status, e.bodyText || '')) {
+      tokenCache.delete(accountId)
+      const errMsg = 'Token Google đã hết hạn hoặc bị thu hồi (invalid_grant)'
+      await svc
+        .from('google_accounts')
+        .update({
+          status: 'NEEDS_RECONNECT',
+          last_error: errMsg.slice(0, 300),
+          last_error_at: new Date().toISOString(),
+        })
+        .eq('id', accountId)
+
+      throw new GoogleAuthError(
+        'GOOGLE_RECONNECT_REQUIRED',
+        `Tài khoản ${row.email || ''} cần kết nối lại`.trim(),
+        { accountId, email: row.email },
+      )
+    }
+    throw new GoogleAuthError(
+      'GOOGLE_AUTH_FAILED',
+      `Làm mới token Google thất bại (${e.status || 'network'})`,
+      { accountId, email: row.email },
+    )
+  }
 }
 
 export async function meetApiFetch(

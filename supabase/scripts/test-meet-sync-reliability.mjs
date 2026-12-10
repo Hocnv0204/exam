@@ -19,7 +19,7 @@ const generated = {
 
 function session(overrides = {}) {
   return {
-    id: 's1', lesson_id: 'l1', space_name: 'spaces/fixture',
+    id: 's1', lesson_id: 'l1', space_name: 'spaces/fixture', google_account_id: 'acc-1',
     created_at: new Date().toISOString(), status: 'PENDING', last_error: 'old failure',
     ...overrides,
   }
@@ -27,6 +27,7 @@ function session(overrides = {}) {
 
 function fixture({ sessions = [session()], lessons = [{ id: 'l1', video_url: null }],
   records = [{ name: 'conferenceRecords/c1' }], recordings = [generated], failures = [],
+  getAccessTokenForAccount: customGetToken = null,
 } = {}) {
   const tables = { meeting_sessions: structuredClone(sessions), lessons: structuredClone(lessons), meeting_recordings: [] }
   const writes = []
@@ -106,7 +107,7 @@ function fixture({ sessions = [session()], lessons = [{ id: 'l1', video_url: nul
     jsonResponse: json,
     errorResponse: (message, status) => json({ error: message }, status),
     Deno: { env: { get: (key) => key === 'CRON_SECRET' ? 'fixture-secret' : undefined } },
-    getAccessToken: async () => 'fake-token',
+    getAccessTokenForAccount: customGetToken || (async (_svc, accountId) => `fake-token-${accountId}`),
     listConferenceRecordsForSpace: async () => { googleCalls++; return records },
     listRecordings: async () => recordings,
     console: { error: (...args) => logs.push(args.join(' ')), warn: () => {} },
@@ -255,4 +256,61 @@ test('manual lesson lookup selects latest session; missing session and invalid m
   assert.equal((await f.request({ body: { session_id: 'missing' } })).status, 404)
   assert.equal((await f.request({ method: 'GET' })).status, 405)
   assert.equal(f.googleCalls, 1)
+})
+
+test('multi-account cron: auth failure on one account keeps its sessions PENDING with last_error while other account succeeds', async () => {
+  const tokenRequests = []
+  const f = fixture({
+    sessions: [
+      session({ id: 's-bad', lesson_id: 'l-bad', space_name: 'spaces/bad', google_account_id: 'acc-bad' }),
+      session({ id: 's-good', lesson_id: 'l1', space_name: 'spaces/good', google_account_id: 'acc-good' }),
+      session({ id: 's-null', lesson_id: 'l-null', space_name: 'spaces/null', google_account_id: null }),
+    ],
+    getAccessTokenForAccount: async (_svc, accountId) => {
+      tokenRequests.push(accountId)
+      if (accountId === 'acc-bad') {
+        const err = new Error('Tài khoản bad@gmail.com cần kết nối lại')
+        err.code = 'GOOGLE_RECONNECT_REQUIRED'
+        throw err
+      }
+      return `token-${accountId}`
+    },
+  })
+
+  const res = await f.request({ cron: true })
+  assert.deepEqual(res.body, { checked: 3, ready: 1, expired: 0, errors: 2 })
+  assert.deepEqual(tokenRequests.sort(), ['acc-bad', 'acc-good'])
+
+  const badRow = f.tables.meeting_sessions.find((s) => s.id === 's-bad')
+  assert.equal(badRow.status, 'PENDING')
+  assert.match(badRow.last_error, /cần kết nối lại/)
+
+  const nullRow = f.tables.meeting_sessions.find((s) => s.id === 's-null')
+  assert.equal(nullRow.status, 'PENDING')
+  assert.match(nullRow.last_error, /Chưa gán tài khoản Google/)
+
+  const goodRow = f.tables.meeting_sessions.find((s) => s.id === 's-good')
+  assert.equal(goodRow.status, 'READY')
+  assert.equal(goodRow.last_error, null)
+  assert.equal(f.tables.lessons[0].video_url, video)
+})
+
+test('manual sync with failing account auth keeps session PENDING and returns ERROR outcome with code', async () => {
+  const f = fixture({
+    sessions: [session({ id: 's1', google_account_id: 'acc-bad' })],
+    getAccessTokenForAccount: async () => {
+      const err = new Error('Tài khoản bad@gmail.com cần kết nối lại')
+      err.code = 'GOOGLE_RECONNECT_REQUIRED'
+      throw err
+    },
+  })
+
+  const res = await f.request({ body: { session_id: 's1' } })
+  assert.equal(res.status, 200)
+  assert.equal(res.body.outcome, 'ERROR')
+  assert.equal(res.body.code, 'GOOGLE_RECONNECT_REQUIRED')
+  assert.equal(res.body.errors, 1)
+  assert.equal(f.tables.meeting_sessions[0].status, 'PENDING')
+  assert.match(f.tables.meeting_sessions[0].last_error, /cần kết nối lại/)
+  assert.equal(f.googleCalls, 0)
 })
