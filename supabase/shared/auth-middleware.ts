@@ -7,6 +7,7 @@ export interface AuthenticatedUser {
   username: string
   fullName: string
   role: UserRole
+  isGuest?: boolean
   classId: string | null
   classIds: string[]
   studentClasses?: { class_id: string; status: string; classId: string }[]
@@ -218,7 +219,7 @@ async function verifyAccessToken(token: string): Promise<VerificationResult> {
   }
 }
 
-export async function requireAuth(req: Request): Promise<{
+export async function requireAuth(req: Request, { allowGuest = false } = {}): Promise<{
   user: AuthenticatedUser
   supabaseClient: ReturnType<typeof createAuthClient>
   serviceRoleClient: ReturnType<typeof createServiceRoleClient>
@@ -265,7 +266,7 @@ export async function requireAuth(req: Request): Promise<{
   const [profileRes, stClassesRes] = await Promise.all([
     serviceRoleClient
       .from('profiles')
-      .select('id, username, full_name, role, class_id, is_locked, balance')
+      .select('id, username, full_name, role, class_id, is_locked, balance, is_guest')
       .eq('id', userId)
       .single(),
     serviceRoleClient
@@ -284,7 +285,13 @@ export async function requireAuth(req: Request): Promise<{
   }
 
   const profile = profileRes.data
-  const stRows = stClassesRes.data || []
+  let stRows = stClassesRes.data || []
+  if (profile.is_guest) {
+    if (!allowGuest) throw new Error('Forbidden: Guest accounts cannot access classroom services')
+    const catalogs = await serviceRoleClient.from('classes').select('id').eq('is_guest_catalog', true)
+    if (catalogs.error) throw new Error('Guest catalog unavailable')
+    stRows = catalogs.data.map(({ id }) => ({ class_id: id, status: 'ACTIVE' }))
+  }
   const classIds = profile.role === 'STUDENT' ? (stRows.map((c: any) => c.class_id) || []) : []
   const studentClasses = profile.role === 'STUDENT'
     ? stRows.map((c: any) => ({ class_id: c.class_id, status: c.status, classId: c.class_id }))
@@ -296,6 +303,7 @@ export async function requireAuth(req: Request): Promise<{
     username: profile.username,
     fullName: profile.full_name,
     role: profile.role as UserRole,
+    isGuest: profile.is_guest === true,
     classId: profile.class_id || (classIds[0] || null),
     classIds,
     studentClasses,
@@ -314,7 +322,7 @@ export async function requireAdmin(req: Request) {
 }
 
 export async function requireStudent(req: Request) {
-  const context = await requireAuth(req)
+  const context = await requireAuth(req, { allowGuest: true })
   if (context.user.role !== 'STUDENT') {
     throw new Error('Forbidden: Student access required')
   }

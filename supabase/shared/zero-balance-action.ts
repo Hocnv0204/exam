@@ -120,6 +120,7 @@ export async function handleZeroBalanceAction(
       .from('profiles')
       .select('id', { count: 'exact', head: true })
       .eq('role', 'STUDENT')
+      .eq('is_guest', false)
       .eq('balance', 0)
       .eq('is_locked', false)
 
@@ -155,6 +156,7 @@ export async function handleZeroBalanceAction(
       { count: 'exact' }
     )
     .eq('role', 'STUDENT')
+    .eq('is_guest', false)
     .eq('balance', 0)
     .eq('is_locked', false)
     // Sắp xếp ổn định để phân trang không trùng / bỏ sót khi dữ liệu đứng yên

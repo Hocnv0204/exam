@@ -857,6 +857,19 @@ export const api = {
   createConstantTaxonomyItem: (data) => request('question-bank?action=create-constant-taxonomy', { method: 'POST', body: JSON.stringify(data) }),
   updateConstantTaxonomyItem: (data) => request('question-bank?action=update-constant-taxonomy', { method: 'PUT', body: JSON.stringify(data) }),
   deleteConstantTaxonomyItem: (data) => request('question-bank?action=delete-constant-taxonomy', { method: 'POST', body: JSON.stringify(data) }),
+  guestList: (resource, params = {}, options = {}) => {
+    const search = new URLSearchParams({ resource })
+    for (const [key, value] of Object.entries(params)) {
+      if (value != null && value !== '') search.set(key, value)
+    }
+    const anonymous = !state.token && ['catalog', 'documents', 'exams'].includes(resource) && !params.admin
+    return request(`guest-portal?${search}`, { ...options, method: 'GET', isPublic: anonymous, omitAuthorization: anonymous })
+  },
+  guestAction: (action, data = {}, options = {}) => {
+    const anonymous = action === 'download' && !state.token
+    return request('guest-portal', { ...options, method: 'POST', isPublic: anonymous, omitAuthorization: anonymous,
+      body: JSON.stringify({ ...data, action }) })
+  },
   uploadFile: async (file) => {
     const fileName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '_')}`
     const contentType = file.type || 'application/pdf'

@@ -318,7 +318,6 @@ serve(async (req: Request) => {
       const page = Math.max(1, parseInt(pageParam || '1', 10))
       const pageSize = Math.max(1, Math.min(100, parseInt(pageSizeParam || '10', 10)))
 
-      const needsInnerLesson = !!classId || !!chapterId
       const selectClause = `
         id,
         lesson_id,
@@ -336,15 +335,15 @@ serve(async (req: Request) => {
         max_violations,
         show_solutions,
         homework_targets (student_id),
-        lessons${needsInnerLesson ? '!inner' : ''} (
+        lessons!inner (
           id,
           title,
           chapter_id,
-          chapters${classId ? '!inner' : ''} (
+          chapters!inner (
             id,
             title,
             class_id,
-            classes (
+            classes!inner (
               id,
               name
             )
@@ -355,6 +354,11 @@ serve(async (req: Request) => {
       let query = serviceRoleClient
         .from('homeworks')
         .select(selectClause, { count: 'exact' })
+        .eq('lessons.chapters.classes.is_guest_catalog', false)
+
+      if (user.role === 'STUDENT') {
+        query = query.eq('is_published', true).in('lessons.chapters.class_id', user.classIds)
+      }
 
       if (lessonId) {
         query = query.eq('lesson_id', lessonId)
@@ -411,20 +415,14 @@ serve(async (req: Request) => {
 
       // Stats promise executed concurrently
       let statsPromise: Promise<{ total: number; practiceCount: number; examCount: number; classesCount: number } | null> = Promise.resolve(null)
-      if (includeStats) {
+      if (includeStats && user.role === 'ADMIN') {
         statsPromise = (async () => {
           try {
-            const [totalRes, examRes, practiceRes, hwsWithClass] = await Promise.all([
-              serviceRoleClient.from('homeworks').select('*', { count: 'exact', head: true }),
-              serviceRoleClient.from('homeworks').select('*', { count: 'exact', head: true }).eq('type', 'EXAM'),
-              serviceRoleClient.from('homeworks').select('*', { count: 'exact', head: true }).or('type.eq.PRACTICE,type.is.null'),
-              fetchAllRows(() =>
-                serviceRoleClient
-                  .from('homeworks')
-                  .select('id, lessons(chapters(class_id))')
-                  .order('id')
-              )
-            ])
+            const hwsWithClass = await fetchAllRows(() =>
+              serviceRoleClient.from('homeworks')
+                .select('id,type,lessons!inner(chapters!inner(class_id,classes!inner(id)))')
+                .eq('lessons.chapters.classes.is_guest_catalog', false).order('id')
+            )
 
             const classIdSet = new Set<string>()
             ;(hwsWithClass || []).forEach((h: any) => {
@@ -433,9 +431,9 @@ serve(async (req: Request) => {
             })
 
             return {
-              total: totalRes.count || 0,
-              practiceCount: practiceRes.count || 0,
-              examCount: examRes.count || 0,
+              total: hwsWithClass.length,
+              practiceCount: hwsWithClass.filter((h: any) => !h.type || h.type === 'PRACTICE').length,
+              examCount: hwsWithClass.filter((h: any) => h.type === 'EXAM').length,
               classesCount: classIdSet.size
             }
           } catch (_) {

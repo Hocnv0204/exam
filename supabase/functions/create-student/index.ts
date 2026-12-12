@@ -60,6 +60,7 @@ serve(async (req: Request) => {
           )
         `)
         .eq('role', 'STUDENT')
+        .eq('is_guest', false)
 
       if (studentIdsInClass !== null) {
         query = query.in('id', studentIdsInClass)
@@ -110,6 +111,8 @@ serve(async (req: Request) => {
           return errorResponse('Missing studentId or invalid amount', 400)
         }
         
+        const { data: profile } = await serviceRoleClient.from('profiles').select('is_guest').eq('id', studentId).single()
+        if (!profile || profile.is_guest) return errorResponse('Không áp dụng học phí cho tài khoản khách.', 403)
         const { data, error } = await serviceRoleClient.rpc('fn_add_student_balance', {
           p_student_id: studentId,
           p_amount: amount
@@ -251,6 +254,14 @@ serve(async (req: Request) => {
       }
 
       const { studentId, fullName, classId, classIds, password, balance } = validation.data
+      const { data: target } = await serviceRoleClient.from('profiles').select('is_guest').eq('id', studentId).eq('role','STUDENT').single()
+      if (!target || target.is_guest) return errorResponse('Không tìm thấy học sinh trong lớp.', 404)
+      const ids = [...new Set(classIds ?? (classId ? [classId] : []))]
+      if (ids.length) {
+        const { count, error } = await serviceRoleClient.from('classes').select('id', { count: 'exact', head: true })
+          .in('id', ids).eq('is_guest_catalog', false)
+        if (error || count !== ids.length) return errorResponse('Lớp học không hợp lệ.', 400)
+      }
 
       const updatePayload: Record<string, unknown> = {
         updated_at: new Date().toISOString(),

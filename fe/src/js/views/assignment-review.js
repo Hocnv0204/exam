@@ -118,6 +118,7 @@ export function renderClassicAssignmentReviewView() {
   // Nhật ký cộng điểm theo câu: backend chỉ trả questionAwardLogs cho admin (bài thật).
   const isAdminReview = state.user?.role === 'ADMIN' && !isTrial && !sub.is_trial && !sub.isTrial
   const fromAppeals = isAdminReview && new URLSearchParams(window.location.hash.split('?')[1] || '').get('from') === 'question-appeals'
+  const fromGuest = isAdminReview && new URLSearchParams(window.location.hash.split('?')[1] || '').get('from') === 'guest'
   const appealContext = questionAppealReviewContext(result, state.user, state.token, window.location.hash)
   const awardLogs = isAdminReview && Array.isArray(result.questionAwardLogs) ? result.questionAwardLogs : []
   
@@ -340,7 +341,7 @@ export function renderClassicAssignmentReviewView() {
                 </a>
                 ` : ''}
               ` : ''}
-              <button class="btn-secondary" onclick="window.location.hash='${isTrial ? '#trial' : (fromAppeals ? '#question-appeals' : (state.user?.role === 'ADMIN' ? '#admin-history' : '#history'))}'" style="cursor:pointer; white-space:nowrap;">
+              <button class="btn-secondary" onclick="window.location.hash='${fromGuest ? '#admin-guest-portal?tab=results' : isTrial ? '#trial' : (fromAppeals ? '#question-appeals' : (state.user?.role === 'ADMIN' ? '#admin-history' : '#history'))}'" style="cursor:pointer; white-space:nowrap;">
                 <i class="fa-solid fa-arrow-left"></i> ${isTrial ? 'Quay lại bài học thử' : (fromAppeals ? 'Quay lại hộp thư' : (state.user?.role === 'ADMIN' ? 'Quay lại danh sách nộp bài' : 'Quay lại lịch sử'))}
               </button>
             </div>
@@ -1186,7 +1187,7 @@ export function renderMochiAssignmentReviewView() {
     `
   }
 
-  const backHref = isTrial ? '#trial' : (fromAppeals ? '#question-appeals' : '#history')
+  const backHref = isTrial ? '#trial' : state.user?.isGuest ? '#guest-results' : (fromAppeals ? '#question-appeals' : '#history')
   const backText = isTrial ? 'Quay lại bài học thử' : (fromAppeals ? 'Quay lại hộp thư' : 'Quay lại lịch sử')
 
   return `

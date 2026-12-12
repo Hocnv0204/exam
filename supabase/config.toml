@@ -111,6 +111,9 @@ verify_jwt = true
 [functions.public-intro]
 verify_jwt = false
 
+[functions.guest-portal]
+verify_jwt = false
+
 [functions.student-report-notes]
 verify_jwt = true
 

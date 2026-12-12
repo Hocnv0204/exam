@@ -2984,6 +2984,15 @@ export function bindCreateHwEvents() {
   const chapterSelect = document.getElementById('hw-chapter-select')
   const lessonSelect = document.getElementById('hw-lesson-select')
   const typeSelect = document.getElementById('hw-type')
+  const guestParams = new URLSearchParams(window.location.hash.split('?')[1])
+  const guestClassId = guestParams.get('guestClassId')
+  let guestReturn = '#admin-guest-portal?tab=exams'
+  if (guestClassId) {
+    typeSelect.value = 'EXAM'
+    typeSelect.disabled = true
+    classSelect.disabled = true
+    classSelect.replaceChildren(new Option('Đang tải cổng khách…', ''))
+  }
   const maxAttemptsInput = document.getElementById('hw-max-attempts')
 
   const getSelectedLessonTitle = () => {
@@ -3054,7 +3063,7 @@ export function bindCreateHwEvents() {
       for (const ch of chList) {
         const isSel = editChapterId === ch.id
         if (isSel) selectedChId = ch.id
-        chOptions += `<option value="${ch.id}" ${isSel ? 'selected' : ''}>${ch.title}</option>`
+        chOptions += `<option value="${ch.id}" ${isSel ? 'selected' : ''}>${escapeHtml(ch.title)}</option>`
       }
 
       if (chapterSelect) {
@@ -3098,7 +3107,7 @@ export function bindCreateHwEvents() {
 
       for (const l of lList) {
         const isSel = editLessonId === l.id ? 'selected' : ''
-        lOptions += `<option value="${l.id}" ${isSel}>${l.title}</option>`
+        lOptions += `<option value="${l.id}" ${isSel}>${escapeHtml(l.title)}</option>`
       }
 
       if (lessonSelect) {
@@ -3206,6 +3215,20 @@ export function bindCreateHwEvents() {
 
   const initDropdowns = async () => {
     // If state.classes is empty, load it fresh
+    if (guestClassId) {
+      try {
+        const { classes } = await api.guestList('catalog', { admin: true })
+        const target = classes.find(c => c.id === guestClassId)
+        if (!target) throw new Error('Không tìm thấy lớp khách')
+        classSelect.replaceChildren(new Option(`Cổng khách · ${target.subject} ${target.grade}`, target.id))
+        guestReturn += `&grade=${target.grade}`
+        await updateChaptersDropdown(hw?.chapterId || hw?.chapter_id || guestParams.get('chapterId'),
+          hw?.lessonId || hw?.lesson_id || guestParams.get('lessonId'))
+      } catch (error) {
+        showToast(error.message, 'error')
+      }
+      return
+    }
     if (!state.classes || state.classes.length === 0) {
       try {
         const classesRes = await api.getClasses()
@@ -3265,7 +3288,7 @@ export function bindCreateHwEvents() {
   // Nạp danh sách học sinh để giao riêng (edit: tick sẵn các em đã chọn)
   const initAssignClassId = (isEdit && hw ? (hw.classId || hw.class_id) : null)
     || (classSelect?.value || null)
-  loadAssignStudents(initAssignClassId, isEdit && hw ? (hw.assignedStudentIds || []) : null)
+  if (!guestClassId) loadAssignStudents(initAssignClassId, isEdit && hw ? (hw.assignedStudentIds || []) : null)
 
   // Handler for updating question counts config
   const updateConfig = () => {
@@ -3885,7 +3908,7 @@ export function bindCreateHwEvents() {
         })
         showToast(`Đã cập nhật bài tập "${finalTitle}" thành công!`, 'success')
         showAutoBankSyncToast(updateResult?.autoBankSync)
-        window.location.hash = '#homework-mgmt'
+        window.location.hash = guestClassId ? guestReturn : '#homework-mgmt'
       } else {
         showToast('Đang lưu cấu hình bài tập...', 'info')
         const createResult = await api.createHomework({
@@ -3895,7 +3918,7 @@ export function bindCreateHwEvents() {
           durationMinutes: duration,
           passScore: 5.0,
           maxScore: 10.0,
-          isPublished: true,
+          isPublished: !guestClassId,
           questions,
           deadline,
           maxAttempts,
@@ -3904,9 +3927,9 @@ export function bindCreateHwEvents() {
           showSolutions,
           assignedStudentIds: collectAssignStudentIds()
         })
-        showToast(`Đã xuất bản bài tập "${finalTitle}" thành công!`, 'success')
+        showToast(guestClassId ? 'Đã lưu bản nháp đề thi cho khách.' : `Đã xuất bản bài tập "${finalTitle}" thành công!`, 'success')
         showAutoBankSyncToast(createResult?.autoBankSync)
-        window.location.hash = '#homework-mgmt'
+        window.location.hash = guestClassId ? guestReturn : '#homework-mgmt'
       }
     } catch (err) {
       showToast(`Lưu bài tập thất bại: ${err.message}`, 'error')

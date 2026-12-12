@@ -158,7 +158,7 @@ function emptyHarness() {
       return pending.promise
     } }
   }
-  const stripped = viewSource.replace(/^import[\s\S]*?from ['"][^'"]+['"]\n/gm, '').replace(/^export /gm, '')
+  const stripped = viewSource.replace(/^import[\s\S]*?from ['"][^'"]+['"]\r?\n/gm, '').replace(/^export /gm, '')
   const view = new Function(...Object.keys(dependencies), `${stripped}\nreturn { bindWeeklyCalendarEvents }`)(...Object.values(dependencies))
   return { view, requests, get: id => root.querySelector(`#${id}`) }
 }

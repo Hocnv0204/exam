@@ -60,7 +60,7 @@ serve(async (req: Request) => {
       .eq('id', homeworkId)
       .single()
 
-    const authPromise = authHeader ? requireAuth(req).catch((e: any) => ({ error: e })) : Promise.resolve(null)
+    const authPromise = authHeader ? requireAuth(req, { allowGuest: true }).catch((e: any) => ({ error: e })) : Promise.resolve(null)
 
     const [{ data: homework, error: hErr }, authResult] = await Promise.all([hwPromise, authPromise])
 

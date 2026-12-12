@@ -9,7 +9,7 @@ serve(async (req: Request) => {
   if (corsRes) return corsRes
 
   try {
-    const { user, serviceRoleClient: db } = await requireAuth(req)
+    const { user, serviceRoleClient: db } = await requireAuth(req, { allowGuest: true })
     if (user.role !== 'STUDENT') return errorResponse('Chỉ học sinh mới có thể gửi yêu cầu thêm lượt thi.', 403, null, 'FORBIDDEN')
 
     if (req.method === 'POST') return await createRequest(req, user, db)

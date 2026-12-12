@@ -71,7 +71,7 @@ try {
     const { escapeHtml } = await import('../src/js/utils/download-helper.js')
     const calendarUtils = await import('../src/js/utils/weekly-calendar.js')
     const viewSource = readFileSync(new URL('../src/js/views/weekly-calendar.js', import.meta.url), 'utf8')
-    const stripped = viewSource.replace(/^import[\s\S]*?from ['"][^'"]+['"]\n/gm, '').replace(/^export /gm, '')
+    const stripped = viewSource.replace(/^import[\s\S]*?from ['"][^'"]+['"]\r?\n/gm, '').replace(/^export /gm, '')
     const dependencies = {
       renderSidebar,
       renderNavbar,

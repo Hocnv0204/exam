@@ -21,8 +21,14 @@ const MOCHI_NAV_ITEMS = [
 
 // Tab bar điện thoại chỉ đủ 5 ô: 4 mục chính + "Thêm" chứa các mục còn lại.
 const MOCHI_TAB_PRIMARY = ['student-dashboard', 'my-classes', 'my-homeworks', 'history']
+const GUEST_NAV_ITEMS = [
+  { route: 'guest-library', label: 'Tài liệu', icon: 'fa-book-open', routes: ['guest-library'] },
+  { route: 'guest-exams', label: 'Phòng thi', icon: 'fa-file-pen', routes: ['guest-exams'] },
+  { route: 'guest-results', label: 'Kết quả thi', icon: 'fa-chart-column', routes: ['history', 'assignment-review'] }
+]
 
 function renderMochiTabbar(currentRoute) {
+  if (state.user?.isGuest) return `<nav class="m-tabbar" aria-label="Cổng khách">${GUEST_NAV_ITEMS.map(item => renderMochiNavLink(item, currentRoute)).join('')}</nav>`
   const primary = MOCHI_NAV_ITEMS.filter(item => MOCHI_TAB_PRIMARY.includes(item.route))
   const extra = MOCHI_NAV_ITEMS.filter(item => !MOCHI_TAB_PRIMARY.includes(item.route))
   const extraActive = extra.some(item => item.routes.includes(currentRoute))
@@ -64,7 +70,7 @@ export function renderMochiSidebar(currentRoute) {
   return `
     <aside class="m-shell-sidebar" id="app-sidebar">
       <nav class="m-shell-nav" data-tour="nav" aria-label="Điều hướng chính">
-        ${MOCHI_NAV_ITEMS.map(item => renderMochiNavLink(item, currentRoute)).join('')}
+        ${(state.user?.isGuest ? GUEST_NAV_ITEMS : MOCHI_NAV_ITEMS).map(item => renderMochiNavLink(item, currentRoute)).join('')}
         ${achievementsEnabled ? '<!-- Thành tích sẽ được bổ sung khi feature có dữ liệu thật. -->' : ''}
       </nav>
       <button type="button" class="m-shell-logout" data-mochi-logout>
@@ -106,6 +112,7 @@ const ADMIN_PRO_GROUPS = [
     label: 'Học sinh',
     items: [
       { route: 'students', label: 'Học sinh', icon: 'fa-users', routes: ['students', 'student-details', 'student-report'] },
+      { route: 'admin-guest-portal', label: 'Cổng khách', icon: 'fa-book-open', routes: ['admin-guest-portal'] },
       { route: 'trial-management', label: 'Học thử', icon: 'fa-wand-magic-sparkles', routes: ['trial-management'] }
     ]
   },
@@ -193,6 +200,9 @@ export function renderClassicSidebar(currentRoute) {
         </div>
         <div class="nav-item ${currentRoute === 'homework-mgmt' || currentRoute === 'create-homework' ? 'active' : ''}" onclick="window.location.hash='#homework-mgmt'">
           <i class="fa-solid fa-list-check"></i> Quản lý bài tập
+        </div>
+        <div class="nav-item ${currentRoute === 'admin-guest-portal' ? 'active' : ''}" onclick="window.location.hash='#admin-guest-portal'">
+          <i class="fa-solid fa-book-open"></i> Cổng khách
         </div>
         <div class="nav-item ${currentRoute === 'trial-management' ? 'active' : ''}" onclick="window.location.hash='#trial-management'">
           <i class="fa-solid fa-wand-magic-sparkles" style="color:#16a34a;"></i> Quản lý học thử

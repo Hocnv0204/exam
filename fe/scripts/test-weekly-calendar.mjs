@@ -7,7 +7,7 @@ import { transform } from 'esbuild'
 import vm from 'node:vm'
 import * as calendar from '../src/js/utils/weekly-calendar.js'
 
-const source = path => readFileSync(new URL(path, import.meta.url), 'utf8')
+const source = path => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
@@ -23,7 +23,7 @@ const hw = (id, classId, deadline, is_published = true) => ({
   pdf_path: 'must-not-leak', pass_score: 99,
 })
 const fixtures = () => ({
-  classes,
+  classes: [...classes.map(c => ({ ...c, is_guest_catalog: false })), { id: 'catalog', name: 'Cổng khách', is_guest_catalog: true }],
   homeworks: [
     hw('common', A, '2026-10-25T17:00:00Z'), // Monday exactly in Vietnam
     hw('self', A, '2026-10-29T10:00:00Z'),

@@ -27,6 +27,9 @@ export function setSession(user, token, refreshToken = null) {
   state.classChapters = []
   state.classChaptersClassId = null
   state.activeLessonHomeworks = []
+  state.lastSubmissionResult = null
+  state.currentHomework = null
+  state.submissions = []
   if (refreshToken) {
     state.refreshToken = refreshToken
   }

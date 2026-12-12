@@ -12,7 +12,7 @@ export function createExamLogHandler({ requireAuth, handleCors, jsonResponse, er
     const cors = handleCors(req)
     if (cors) return cors
     try {
-      const { user, serviceRoleClient: db } = await requireAuth(req)
+      const { user, serviceRoleClient: db } = await requireAuth(req, { allowGuest: true })
       const url = new URL(req.url)
       if (req.method !== 'GET' && req.method !== 'POST') return errorResponse('Method not allowed', 405)
       let body: any = {}

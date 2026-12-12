@@ -49,7 +49,7 @@ serve(async (req: Request) => {
             .order('name', { ascending: true }),
           serviceRoleClient
             .from('classes')
-            .select('id, name, grade_block'),
+            .select('id, name, grade_block').eq('is_guest_catalog', false),
         ])
 
         if (blocksRes.error) return errorResponse(blocksRes.error.message, 500)
@@ -417,6 +417,7 @@ serve(async (req: Request) => {
               profiles:student_id!inner(is_locked)
             )
           `)
+          .eq('is_guest_catalog', false)
           .eq('student_classes.profiles.is_locked', false)
           .order('created_at', { ascending: false })
 
@@ -452,6 +453,7 @@ serve(async (req: Request) => {
             )
           `)
           .eq('student_classes.profiles.is_locked', false)
+          .eq('is_guest_catalog', false)
           .in('id', enrolledClassIds)
 
         if (error) return jsonResponse([])
@@ -1530,6 +1532,7 @@ serve(async (req: Request) => {
         .from('classes')
         .update(updateData)
         .eq('id', classId)
+        .eq('is_guest_catalog', false)
         .select()
         .single()
 
@@ -1722,6 +1725,8 @@ serve(async (req: Request) => {
         .from('classes')
         .delete()
         .eq('id', classId)
+        .eq('is_guest_catalog', false)
+        .select('id').single()
 
       if (error) return errorResponse(error.message, 500)
       return jsonResponse({ message: 'Class deleted successfully', classId })

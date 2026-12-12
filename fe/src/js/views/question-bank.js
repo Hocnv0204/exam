@@ -45,6 +45,30 @@ function escapeTextarea(s) {
 }
 let allQuestions = []
 let allClasses = []
+
+// Only the destination picker changes; question taxonomy and class caches remain independent.
+async function guestDestination(classSelect, typeId) {
+  const hash = window.location.hash
+  const params = new URLSearchParams(hash.split('?')[1])
+  const id = params.get('guestClassId')
+  if (!id || !classSelect) return
+  const type = document.getElementById(typeId)
+  type.value = 'EXAM'
+  type.disabled = classSelect.disabled = true
+  type.dispatchEvent(new Event('change'))
+  classSelect.replaceChildren(new Option('Đang tải cổng khách…', ''))
+  try {
+    const { classes } = await api.guestList('catalog', { admin: true })
+    if (!classSelect.isConnected || hash !== window.location.hash) return
+    const course = classes.find(c => c.id === id)
+    if (!course) throw new Error('Không tìm thấy lớp khách')
+    classSelect.replaceChildren(new Option(`Cổng khách · ${course.subject} ${course.grade}`, id))
+    classSelect.dataset.guestReturn = `#admin-guest-portal?tab=exams&grade=${course.grade}`
+    classSelect.dispatchEvent(new Event('change'))
+  } catch (err) {
+    showToast(err.message, 'error')
+  }
+}
 let cachedGradeBlocksList = []
 let constantTaxonomyState = {
   gradeBlocks: [],
@@ -3907,6 +3931,7 @@ function openCreateFromSelectedModal(questionBankIds, options = {}) {
   })
   bindHomeworkConfigFields('cs')
   bindHomeworkTypeCoupling('create-selected-type', 'cs-attempts', 'cs-violations')
+  guestDestination(classSel, 'create-selected-type')
 
   const handleSelectedExport = async (mode) => {
     const btnStudent = document.getElementById('create-selected-export-student')
@@ -3976,6 +4001,7 @@ function openCreateFromSelectedModal(questionBankIds, options = {}) {
       selectedQuestionCache.clear()
       updateBulkActionBar()
       closeModal()
+      if (classSel?.dataset.guestReturn) window.location.hash = classSel.dataset.guestReturn
       if (createdIds.length > 0) {
         queueAutoPdfGeneration(createdIds, { title, durationMinutes: cfg.durationMinutes })
       }
@@ -7858,6 +7884,7 @@ async function openMatrixGeneratorModal() {
   // Cụm cấu hình bài tập dùng chung form tạo bài tập
   bindHomeworkConfigFields('mx')
   bindHomeworkTypeCoupling('gen-exam-type', 'mx-attempts', 'mx-violations')
+  if (window.location?.hash.includes('guestClassId=')) guestDestination(destClassSel, 'gen-exam-type')
 
   // Pro: chọn nhanh hạn nộp + dòng mô tả (giống form tạo bài tập)
   const updateMxDeadlinePreview = () => {
@@ -8495,7 +8522,7 @@ async function openMatrixGeneratorModal() {
       showToast(res.message || 'Đã tạo bài tập thành công!', 'success')
       const createdIds = extractHomeworkIdsFromCreateResponse(res)
       closeModal()
-      window.location.hash = '#homework-mgmt'
+      window.location.hash = destClassSel?.dataset.guestReturn || '#homework-mgmt'
       if (createdIds.length > 0) {
         queueAutoPdfGeneration(createdIds, { title, durationMinutes: cfg.durationMinutes })
       }

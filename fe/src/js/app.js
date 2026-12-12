@@ -77,6 +77,7 @@ const adminDarkRoutes = new Set([
   'tuition-ledger',
   'activity-logs',
   'trial-management',
+  'admin-guest-portal',
   'class-details',
   'student-details',
   'student-report',
@@ -134,6 +135,7 @@ function resolveActiveRouteHash() {
   const routePath = (window.location.hash || '').replace(/^#/, '').split('?')[0]
   if (routePath) return routePath
   if (!state.token) return 'gioi-thieu'
+  if (state.user?.isGuest) return 'guest-library'
   return state.user?.role === 'ADMIN' ? 'admin-dashboard' : 'student-dashboard'
 }
 
@@ -170,7 +172,12 @@ document.addEventListener('eduportal:themechange', () => {
   reportChartThemeUpdater()
 })
 
+const portalRoute = { loader: () => import('./views/guest-portal.js'), renderName: 'renderGuestPortalView', bindName: 'bindGuestPortalEvents' }
 const routes = {
+  'guest-library': portalRoute,
+  'guest-exams': portalRoute,
+  'guest-results': portalRoute,
+  'admin-guest-portal': { loader: () => import('./views/admin-guest-portal.js'), renderName: 'renderAdminGuestPortalView', bindName: 'bindAdminGuestPortalEvents' },
   login: { render: renderLoginView, bind: bindLoginEvents },
   'gioi-thieu': { loader: () => import('./views/mochi/tutor-intro.js'), renderName: 'renderTutorIntroView', bindName: 'bindTutorIntroEvents' },
   trial: { render: renderTrialRoute, bind: bindTrialRoute },
@@ -238,7 +245,7 @@ async function router() {
       return
     }
     const isTrialMode = params.get('trial') === 'true' || hash === 'trial' || hash.startsWith('roadmap')
-    const guestRoutes = ['login', 'gioi-thieu', 'trial', 'roadmap', 'roadmap-12', 'roadmap-11', 'roadmap-math-12', 'roadmap-math-11', 'homework-attempt', 'assignment-review']
+    const guestRoutes = ['guest-library', 'guest-exams', 'login', 'gioi-thieu', 'trial', 'roadmap', 'roadmap-12', 'roadmap-11', 'roadmap-math-12', 'roadmap-math-11', 'homework-attempt', 'assignment-review']
     if (!guestRoutes.includes(hash)) {
       window.location.hash = '#login'
       return
@@ -297,7 +304,16 @@ async function router() {
     const adminOnlyRoutes = ['admin-dashboard', 'students', 'grade-blocks', 'classes', 'classes-admin', 'curriculum', 'create-homework', 'homework', 'homework-mgmt', 'admin-history', 'question-bank', 'question-appeals', 'exam-proctoring', 'tuition-ledger', 'activity-logs', 'trial-management', 'integrations']
     const studentOnlyRoutes = ['student-dashboard', 'my-classes', 'my-homeworks', 'homework-attempt', 'history', 'exam-room', 'attendance', 'achievements']
 
-    if (state.user.role === 'STUDENT' && adminOnlyRoutes.includes(hash)) {
+    if (state.user.isGuest && !hash.startsWith('roadmap') && !['guest-library', 'guest-exams', 'guest-results',
+      'gioi-thieu', 'trial', 'homework-attempt', 'assignment-review', 'exam-room', 'login'].includes(hash)) {
+      window.location.hash = hash === 'history' ? '#guest-results' : '#guest-exams'
+      return
+    }
+    if (hash === 'guest-results' && !state.user.isGuest) {
+      window.location.hash = '#guest-library'
+      return
+    }
+    if (state.user.role === 'STUDENT' && (adminOnlyRoutes.includes(hash) || hash === 'admin-guest-portal')) {
       showToast('Tài khoản học sinh không có quyền truy cập trang quản trị này.', 'error')
       window.location.hash = '#student-dashboard'
       return
@@ -543,6 +559,7 @@ async function router() {
         const submissionId = params.get('submissionId')
         const currentSubId = state.lastSubmissionResult?.submissionId || state.lastSubmissionResult?.submission?.id
         if (submissionId && currentSubId !== submissionId) {
+          state.lastSubmissionResult = null
           const detail = await api.getStudentHistory(`submissionId=${submissionId}`)
           if (isStale()) return
           if (detail && !detail.error) {
@@ -664,7 +681,7 @@ async function router() {
     } catch (bindErr) {
       console.error(`[Router] Error binding events for route "${hash}":`, bindErr)
     }
-    if (state.user?.role === 'STUDENT') {
+    if (state.user?.role === 'STUDENT' && !state.user.isGuest) {
       maybeShowStudentTuitionPopup({
         userId: state.user.id,
         role: state.user.role,
@@ -673,13 +690,13 @@ async function router() {
       })
     }
     // Tutorial học sinh Mochi (spec 006): nút "Hướng dẫn" + tự mở lần đầu vào trang.
-    if (state.user?.role === 'STUDENT' && isMochiUI()) {
+    if (state.user?.role === 'STUDENT' && !state.user.isGuest && isMochiUI()) {
       import('./utils/student-tour-wiring.js')
         .then(({ attachStudentTour }) => attachStudentTour(hash, params))
         .catch(err => console.warn('[Router] student tour wiring failed:', err?.message))
     }
     // Chip chuỗi ngày học trên header Mochi: dùng cache 60s của progress-widgets nên không gọi API mỗi lần đổi trang.
-    if (state.user?.role === 'STUDENT' && app.querySelector('[data-progress-slot]')) {
+    if (state.user?.role === 'STUDENT' && !state.user.isGuest && app.querySelector('[data-progress-slot]')) {
       import('./components/progress-widgets.js')
         .then(mod => mod.fetchStudentAchievements())
         .then(data => { if (!isStale()) import('./components/progress-widgets.js').then(mod => mod.updateNavbarStreak(data)) })

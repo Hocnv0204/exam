@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "pretest": "node --experimental-loader ./scripts/svg-loader.mjs --test scripts/test-guest-portal.mjs",
     "test:zero-balance": "node scripts/test-zero-balance.mjs",
     "test:topup": "node scripts/test-topup.mjs",
     "test:diagrams": "node scripts/test-diagrams.mjs",

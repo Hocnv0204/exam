@@ -1,13 +1,12 @@
-// Thanh trên cùng Mochi cho các trang công khai (lộ trình, học thử). CSS nằm trong
-// css/mochi/roadmap.css (selector .m-roadmap .m-rm-*): gốc trang phải có class "m-roadmap"
-// và thuộc tính data-roadmap-theme (token màu 4 chế độ).
 import { escapeHtml } from '../utils/download-helper.js'
 import { ROADMAP_SUBJECTS } from '../data/roadmaps/index.js'
 import { renderMascot } from './mascot.js'
 import { getStudentTheme, setStudentTheme, STUDENT_THEMES } from '../theme.js'
+import { state, logout } from '../state.js'
 
 if (typeof document !== 'undefined' && document.head) {
   import('../../css/mochi/roadmap.css')
+  import('../../css/guest-portal.css')
 }
 
 export const MOCHI_PUBLIC_THEMES = [
@@ -17,81 +16,75 @@ export const MOCHI_PUBLIC_THEMES = [
   { id: 'mint', label: 'Bạc hà', colour: '#0A7A60' }
 ]
 
-/**
- * @param {{ active: string }} opts  active = route của môn đang xem ('roadmap', 'roadmap-math-12', …), 'trial' hoặc 'gioi-thieu'
- */
 export function renderMochiPublicTopbar({ active = '' } = {}) {
   const currentTheme = getStudentTheme()
-  const brandRoute = ROADMAP_SUBJECTS.some(s => s.route === active) ? active : 'gioi-thieu'
-  const trialActive = active === 'trial'
-  const introActive = active === 'gioi-thieu'
-  return `
-    <header class="m-rm-topbar">
-      <div class="m-rm-topbar-inner">
-        <a href="#${escapeHtml(brandRoute)}" class="m-rm-brand" aria-label="EduPortal Trang chủ">
-          ${renderMascot({ mood: 'happy', size: 36 })}
-          <span class="m-rm-brand-text">EduPortal</span>
-        </a>
-
-        <nav class="m-rm-nav" aria-label="Chọn môn học lộ trình">
-          <div class="m-rm-tabs">
-            <a href="#gioi-thieu" class="m-rm-tab m-rm-tab-intro${introActive ? ' is-active' : ''}" ${introActive ? 'aria-current="page"' : ''}>
-              <i class="fa-solid fa-chalkboard-user m-rm-tab-icon" aria-hidden="true"></i>
-              <span class="m-rm-tab-info">
-                <span class="m-rm-tab-label">Giới thiệu</span>
-                <span class="m-rm-tab-tagline">Gia sư &amp; lớp học</span>
-              </span>
-            </a>
-            ${ROADMAP_SUBJECTS.map(s => {
-              const isActive = s.route === active
-              return `
-                <a href="#${escapeHtml(s.route)}" class="m-rm-tab${isActive ? ' is-active' : ''}" ${isActive ? 'aria-current="page"' : ''}>
-                  <i class="fa-solid ${escapeHtml(s.icon)} m-rm-tab-icon" aria-hidden="true"></i>
-                  <span class="m-rm-tab-info">
-                    <span class="m-rm-tab-label">${escapeHtml(s.label)}</span>
-                    <span class="m-rm-tab-tagline">${escapeHtml(s.tagline)}</span>
-                  </span>
-                </a>
-              `
-            }).join('')}
-            <a href="#trial?tab=lessons" class="m-rm-tab m-rm-tab-trial${trialActive ? ' is-active' : ''}" ${trialActive ? 'aria-current="page"' : ''}>
-              <i class="fa-solid fa-wand-magic-sparkles m-rm-tab-icon" aria-hidden="true"></i>
-              <span class="m-rm-tab-info">
-                <span class="m-rm-tab-label">Bài học thử</span>
-                <span class="m-rm-tab-tagline">Học thử miễn phí</span>
-              </span>
-            </a>
-          </div>
-        </nav>
-
-        <div class="m-rm-topbar-actions">
-          <div class="m-rm-themes" role="group" aria-label="Chế độ màu">
-            ${MOCHI_PUBLIC_THEMES.filter(t => STUDENT_THEMES.includes(t.id)).map(t => `
-              <button type="button" class="m-rm-theme-btn" data-roadmap-theme-option="${t.id}" aria-pressed="${t.id === currentTheme}" aria-label="Chế độ ${t.label}" title="${t.label}">
-                <span class="m-rm-theme-dot" style="--swatch:${t.colour}" aria-hidden="true"></span>
-              </button>
-            `).join('')}
-          </div>
-          <a href="#login" class="m-rm-login-btn">
-            <i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i>
-            <span>Đăng nhập</span>
-          </a>
+  const subject = ROADMAP_SUBJECTS.find(s => s.route === active)
+  const guest = state.user?.isGuest === true
+  const current = route => route === active ? 'aria-current="page"' : ''
+  const link = (route, text, icon) => `<a href="#${route}" ${current(route.split('?')[0])}>
+    ${icon ? `<i class="fa-solid fa-${icon}" aria-hidden="true"></i>` : ''}${text}</a>`
+  const arrow = '<i class="fa-solid fa-chevron-down" aria-hidden="true"></i>'
+  const name = state.user?.fullName || state.user?.username || 'Tài khoản'
+  return `<header class="gp-header"><div class="gp-bar">
+    <a class="gp-logo" href="#gioi-thieu">${renderMascot({ size: 42 })}EduPortal</a>
+    <nav aria-label="Cổng học tập">
+      ${link('gioi-thieu', 'Giới thiệu')}
+      <details class="gp-roads">
+        <summary class="${subject ? 'gp-current' : ''}"><i class="fa-solid fa-route" aria-hidden="true"></i>Lộ trình${subject ? ` · ${escapeHtml(subject.label)}` : ''} ${arrow}</summary>
+        <div class="gp-menu">${ROADMAP_SUBJECTS.map(s => `
+          <a href="#${escapeHtml(s.route)}" ${current(s.route)}>
+            <i class="fa-solid ${escapeHtml(s.icon)}" aria-hidden="true"></i>
+            <span>${escapeHtml(s.label)}<small>${escapeHtml(s.tagline)}</small></span>
+          </a>`).join('')}</div>
+      </details>
+      ${link('trial?tab=lessons', 'Bài học thử', 'wand-magic-sparkles')}
+      ${link('guest-library', 'Tài liệu học tập', 'book-open')}
+      ${link('guest-exams', 'Phòng thi', 'file-pen')}
+      ${guest ? link('guest-results', 'Kết quả thi', 'chart-column') : ''}
+    </nav>
+    <div class="gp-actions">
+      <details>
+        <summary aria-label="Chế độ màu" title="Chế độ màu"><i class="fa-solid fa-palette" aria-hidden="true"></i></summary>
+        <div class="gp-menu">${MOCHI_PUBLIC_THEMES.filter(t => STUDENT_THEMES.includes(t.id)).map(t => `
+          <button type="button" data-roadmap-theme-option="${t.id}" aria-pressed="${t.id === currentTheme}">
+            <span class="gp-swatch" style="background:${t.colour}"></span>${t.label}
+          </button>`).join('')}</div>
+      </details>
+      ${state.user ? `<details>
+        <summary aria-label="Tài khoản: ${escapeHtml(name)}"><span class="gp-avatar">${escapeHtml(name.trim().charAt(0))}</span><span class="gp-name">${escapeHtml(name)}</span>${arrow}</summary>
+        <div class="gp-menu">
+          ${guest ? '' : link(state.user.role === 'ADMIN' ? 'admin-dashboard' : 'student-dashboard', 'Trang của tôi', 'house')}
+          <button type="button" data-gp-logout><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>Đăng xuất</button>
         </div>
-      </div>
-    </header>
-  `
+      </details>` : `<a class="gp-login" href="${active.startsWith('guest-') ? '#login?guest=1' : '#login'}"><i class="fa-solid fa-user" aria-hidden="true"></i>Đăng nhập</a>`}
+    </div>
+  </div></header>`
 }
 
-/** Gắn bộ chọn màu: đổi data-roadmap-theme trên root, không render lại trang. */
 export function bindMochiPublicTopbar(root) {
   if (!root?.querySelectorAll) return
-  root.querySelectorAll('[data-roadmap-theme-option]').forEach(btn => {
+  const menus = root.querySelectorAll('.gp-header details')
+  const closeOthers = target => menus.forEach(menu => {
+    if (!menu.contains(target)) menu.open = false
+  })
+  root.addEventListener('click', e => closeOthers(e.target.closest('a,button') ? null : e.target))
+  root.addEventListener('focusin', e => closeOthers(e.target))
+  root.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return
+    const menu = e.target.closest('.gp-header details[open]')
+    if (menu) {
+      menu.open = false
+      menu.querySelector('summary').focus()
+    }
+  })
+  root.querySelector('[data-gp-logout]')?.addEventListener('click', logout)
+  const options = root.querySelectorAll('[data-roadmap-theme-option]')
+  options.forEach(btn => {
     btn.addEventListener('click', () => {
       const nextTheme = setStudentTheme(btn.dataset.roadmapThemeOption)
       root.dataset.roadmapTheme = nextTheme
-      root.querySelectorAll('[data-roadmap-theme-option]').forEach(b => {
-        b.setAttribute('aria-pressed', String(b.dataset.roadmapThemeOption === nextTheme))
-      })
+      options.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.roadmapThemeOption === nextTheme)))
+      btn.closest('details').querySelector('summary').focus()
     })
   })
 }

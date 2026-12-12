@@ -197,7 +197,7 @@ serve(async (req: Request) => {
     if (!isSharedReportQuery) {
       if (authHeader) {
         try {
-          const authRes = await requireAuth(req)
+          const authRes = await requireAuth(req, { allowGuest: !!submissionId && !isReportQuery })
           user = authRes.user
           serviceRoleClient = authRes.serviceRoleClient
         } catch (e) {

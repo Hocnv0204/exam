@@ -138,12 +138,14 @@ serve(async (req: Request) => {
       if (lessonId) {
         const { data: lesson, error: lErr } = await serviceRoleClient
           .from('lessons')
-          .select('*')
+          .select('*, chapters!inner(class_id)')
           .eq('id', lessonId)
           .maybeSingle()
         if (lErr) return errorResponse(lErr.message, 500)
         if (!lesson) return errorResponse('Lesson not found', 404)
-        return jsonResponse(lesson)
+        const { chapters, ...row } = lesson
+        if (user.role === 'STUDENT' && !user.classIds.includes((chapters as any).class_id)) return errorResponse('Forbidden', 403)
+        return jsonResponse(row)
       }
 
       // Case 1: Tìm kiếm bài học toàn lớp hoặc lấy tổng quan curriculum (hỗ trợ filter chapterId tùy chọn)
@@ -359,6 +361,7 @@ serve(async (req: Request) => {
 
       // Case 2: Danh sách bài học theo chapterId (flow hiện tại)
       // Student RLS: Can only view lessons of chapters belonging to their enrolled class
+      if (user.role === 'STUDENT' && !chapterId) return errorResponse('chapterId is required', 400)
       if (user.role === 'STUDENT' && chapterId) {
         const { data: chapter, error: chErr } = await serviceRoleClient
           .from('chapters')

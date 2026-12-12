@@ -415,6 +415,7 @@ serve(async (req: Request) => {
 
     // 7. Send Telegram notification
     const sendNotification = async () => {
+      if (user?.isGuest) return
       try {
         // Only the persisted homework class may receive this submission (including trial).
         const classIdsToSearch: string[] = []

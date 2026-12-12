@@ -6,7 +6,7 @@ export const ADMIN_PRO_ROUTES = new Set([
   'admin-dashboard', 'students', 'grade-blocks', 'classes', 'classes-admin',
   'curriculum', 'create-homework', 'homework', 'homework-mgmt', 'admin-history',
   'question-bank', 'question-appeals', 'exam-proctoring', 'tuition-ledger',
-  'activity-logs', 'trial-management', 'class-details', 'student-details',
+  'activity-logs', 'trial-management', 'admin-guest-portal', 'class-details', 'student-details',
   'student-report', 'assignment-review', 'weekly-calendar', 'integrations'
 ])
 

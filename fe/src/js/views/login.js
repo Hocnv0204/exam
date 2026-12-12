@@ -203,11 +203,14 @@ export function bindLoginEvents() {
       showToast('Đang xác thực với hệ thống Supabase Auth...', 'info')
       const data = await api.login(username, password)
       setSession(data.user, data.accessToken, data.refreshToken)
-      if (data.user?.role === 'STUDENT') markStudentTuitionPopupPending(data.user.id)
+      if (data.user?.role === 'STUDENT' && !data.user.isGuest) markStudentTuitionPopupPending(data.user.id)
       showToast('Xin chào, đăng nhập thành công!', 'success')
-      window.location.hash = getLoginReturnTarget(window.location.hash, data.user.role)
+      const requested = new URLSearchParams(window.location.hash.split('?')[1]).get('guestExamId')
+      window.location.hash = data.user.isGuest
+        ? (requested && /^[a-f0-9-]{36}$/i.test(requested) ? `#exam-room?homeworkId=${requested}` : '#guest-library')
+        : getLoginReturnTarget(window.location.hash, data.user.role)
     } catch (err) {
-      if (username === 'student' || username.startsWith('student')) {
+      if (import.meta.env?.DEV && !window.location.hash.includes('guest') && username.startsWith('student')) {
         const studentUser = { id: 's1', username, fullName: 'Nguyễn Văn An', role: 'STUDENT', classId: 'c1' }
         setSession(studentUser, 'mock_student_token')
         markStudentTuitionPopupPending(studentUser.id)

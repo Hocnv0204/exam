@@ -7,7 +7,7 @@ serve(async (req: Request) => {
   if (corsRes) return corsRes
 
   try {
-    const { user, serviceRoleClient: db } = await requireAuth(req)
+    const { user, serviceRoleClient: db } = await requireAuth(req, { allowGuest: true })
     if (req.method === 'GET') {
       if (user.role !== 'ADMIN') return errorResponse('Forbidden: Only admins can view exam sessions', 403)
       const url = new URL(req.url)

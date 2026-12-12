@@ -51,7 +51,7 @@ serve(async (req: Request) => {
     // 1. Parallel: Try signIn with synthetic email + fetch profile (embed student_classes)
     const profilePromise = serviceRoleClient
       .from('profiles')
-      .select('id, username, full_name, role, class_id, is_locked, seen_tours, auto_intro_pending, balance, student_classes(class_id)')
+      .select('id, username, full_name, role, class_id, is_locked, is_guest, seen_tours, auto_intro_pending, balance, student_classes(class_id)')
       .eq('username', username)
       .maybeSingle()
 
@@ -95,7 +95,7 @@ serve(async (req: Request) => {
     // để nhiều tab/thiết bị đăng nhập đồng thời không cùng nhận autoIntro.
     // Lỗi DB -> fail closed: không claim auto intro, nhưng không chặn đăng nhập.
     let autoIntro = false
-    if (profile.role === 'STUDENT' && (profile as any).auto_intro_pending === true) {
+    if (!profile.is_guest && profile.role === 'STUDENT' && (profile as any).auto_intro_pending === true) {
       const { data: consumed, error: consumeError } = await serviceRoleClient
         .from('profiles')
         .update({ auto_intro_pending: false })
@@ -149,6 +149,7 @@ serve(async (req: Request) => {
         username: profile.username,
         fullName: profile.full_name,
         role: profile.role,
+        isGuest: profile.is_guest === true,
         classId: profile.class_id || (classIds[0] || null),
         classIds,
         autoIntro,

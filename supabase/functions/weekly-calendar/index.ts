@@ -115,11 +115,13 @@ serve(async (req: Request) => {
     const classes: { id: string; name: string }[] = []
     if (user.role === 'ADMIN') {
       classes.push(...boundedRows(await client.from('classes').select('id,name')
+        .eq('is_guest_catalog', false)
         .order('name').order('id').limit(MAX_CLASSES + 1), MAX_CLASSES).map(({ id, name }) => ({ id, name })))
     } else {
       // Các lô lớp độc lập nhau -> chạy song song (giữ nguyên thứ tự lô khi gộp)
       const classChunkResults = await Promise.all(
         chunks(enrolled, CLASS_CHUNK).map((group) => client.from('classes').select('id,name')
+          .eq('is_guest_catalog', false)
           .in('id', group).order('name').order('id').limit(CLASS_CHUNK + 1))
       )
       for (const result of classChunkResults) {

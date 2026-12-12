@@ -24,16 +24,19 @@ serve(async (req: Request) => {
       recentSubmissionsRes
     ] = await Promise.all([
       serviceRoleClient.rpc('fn_get_dashboard_financial_stats'),
-      serviceRoleClient.from('homeworks').select('*', { count: 'exact', head: true }),
+      serviceRoleClient.from('homeworks').select('id,lessons!inner(chapters!inner(classes!inner(id)))', { count: 'exact', head: true })
+        .eq('lessons.chapters.classes.is_guest_catalog', false),
       fetchAllRows(
         () => serviceRoleClient
           .from('submissions')
-          .select('id, total_score, max_score, student_id, homework_id, is_late, submitted_at')
+          .select('id, total_score, max_score, student_id, homework_id, is_late, submitted_at,homeworks!inner(lessons!inner(chapters!inner(classes!inner(id))))')
+          .eq('homeworks.lessons.chapters.classes.is_guest_catalog', false)
           .order('submitted_at', { ascending: false })
           .order('id', { ascending: false }),
         { limit: 2000 }
       ),
-      serviceRoleClient.from('submissions').select('*', { count: 'exact', head: true }),
+      serviceRoleClient.from('submissions').select('id,homeworks!inner(lessons!inner(chapters!inner(classes!inner(id))))', { count: 'exact', head: true })
+        .eq('homeworks.lessons.chapters.classes.is_guest_catalog', false),
       serviceRoleClient
         .from('submissions')
         .select(`
@@ -45,8 +48,9 @@ serve(async (req: Request) => {
           is_late,
           submitted_at,
           profiles (username, full_name),
-          homeworks (title, deadline)
+          homeworks!inner (title, deadline,lessons!inner(chapters!inner(classes!inner(id))))
         `)
+        .eq('homeworks.lessons.chapters.classes.is_guest_catalog', false)
         .order('submitted_at', { ascending: false })
         .limit(10)
     ])

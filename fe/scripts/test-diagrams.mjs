@@ -1129,7 +1129,7 @@ section('6. Kiểm tra ví dụ trong tài liệu (MD_RULES_VE_HINH_TOAN_V2.md)'
     check('tài liệu V2 tồn tại', false, docPath)
   } else {
     const doc = readFileSync(docPath, 'utf8')
-    const re = /```(bbt|graph|geo3d)\n([\s\S]*?)```/g
+    const re = /```(bbt|graph|geo3d)\r?\n([\s\S]*?)```/g
     let m
     let count = 0
     while ((m = re.exec(doc)) !== null) {
