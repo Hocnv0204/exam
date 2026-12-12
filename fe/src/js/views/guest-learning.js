@@ -54,7 +54,7 @@ export function bindLearning(root, member, active, params, getItems) {
       const row = store.document(getItems().find(x=>x.id===btn.dataset.favorite) || {id:btn.dataset.favorite})
       btn.setAttribute('aria-pressed',String(!!row?.favorite))
       const read = btn.parentElement.querySelector('[data-read]')
-      if (read) read.innerHTML = `${icon('book-open')} ${row?.page ? `Đọc tiếp · trang ${Number(row.page)}` : 'Đọc PDF'}`
+      if (read) read.innerHTML = `${icon('book-open')} ${row?.page ? `Đọc tiếp · trang ${Number(row.page)}` : 'Xem bài tập'}`
     })
   }
   function warn(err) {

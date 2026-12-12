@@ -122,7 +122,7 @@ function documents(data, classes, params) {
           <div class="gp-meta"><span class="gp-tag ${d.kind === 'REVIEW' ? 'gp-ok' : d.kind === 'EXERCISE' ? 'gp-blue' : ''}">${esc(kinds[d.kind])}</span>
             PDF · ${size} · <span data-count>${number(d.downloads)} lượt tải</span></div>
           <div class="gp-actions">
-            <button class="gp-primary" data-read="${esc(d.id)}">${icon('book-open')} Đọc PDF</button>
+            <button class="gp-primary" data-read="${esc(d.id)}">${icon('book-open')} Xem bài tập</button>
             ${related(d,'exams')}
             <button data-favorite="${esc(d.id)}" aria-pressed="false" aria-label="Yêu thích" title="Yêu thích">${icon('heart')}</button>
             <button data-share="${esc(d.id)}" aria-label="Chia sẻ tài liệu" title="Chia sẻ và QR">${icon('share-nodes')}</button>
