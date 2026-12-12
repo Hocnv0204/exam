@@ -3,6 +3,7 @@ import { ROADMAP_SUBJECTS } from '../data/roadmaps/index.js'
 import { renderMascot } from './mascot.js'
 import { getStudentTheme, setStudentTheme, STUDENT_THEMES } from '../theme.js'
 import { state, logout } from '../state.js'
+import { isMochiUI } from '../ui-flag.js'
 
 if (typeof document !== 'undefined' && document.head) {
   import('../../css/mochi/roadmap.css')
@@ -39,6 +40,7 @@ export function renderMochiPublicTopbar({ active = '' } = {}) {
       </details>
       ${link('trial?tab=lessons', 'Bài học thử', 'wand-magic-sparkles')}
       ${link('guest-library', 'Tài liệu học tập', 'book-open')}
+      ${isMochiUI() ? link('chem-lab', 'Thí nghiệm', 'flask') : ''}
       ${link('guest-exams', 'Phòng thi', 'file-pen')}
       ${guest ? link('guest-results', 'Kết quả thi', 'chart-column') : ''}
     </nav>

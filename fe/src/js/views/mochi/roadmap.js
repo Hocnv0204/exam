@@ -8,6 +8,7 @@ import { loadMochiStyles } from '../../ui-flag.js'
 import { renderMascot } from '../../components/mascot.js'
 import { getStudentTheme } from '../../theme.js'
 import { renderMochiPublicTopbar, bindMochiPublicTopbar } from '../../components/mochi-public-topbar.js'
+import { catalog } from '../../lab/catalog.js'
 
 if (typeof document !== 'undefined' && document.head) {
   import('../../../css/mochi/roadmap.css')
@@ -410,6 +411,8 @@ export function renderMochiRoadmap(subject) {
               <span class="m-rm-chevron" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span>
             </summary>
             <div class="m-rm-ls-content">
+              ${catalog.some(item => `hoa-${item.grade}` === subject.id && item.lesson === l.no)
+                ? `<a class="m-rm-sec-badge" style="min-height:44px" href="#chem-lab?grade=${subject.id.slice(-2)}&lesson=${l.no}"><i class="fa-solid fa-flask" aria-hidden="true"></i> Thí nghiệm bài ${l.no}</a>` : ''}
               ${(l.keyPoints || []).length > 0 ? `
                 <div class="m-rm-kp-box">
                   <h4 class="m-rm-box-heading"><i class="fa-solid fa-bookmark" aria-hidden="true"></i> Kiến thức trọng tâm</h4>
