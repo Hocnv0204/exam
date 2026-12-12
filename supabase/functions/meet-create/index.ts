@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { requireAdmin, requireAuth } from '../../shared/auth-middleware.ts'
+import { scheduleMeetZalo } from './zalo-notify.ts'
 import { createServiceRoleClient } from '../../shared/supabase-client.ts'
 import { handleCors, jsonResponse, errorResponse } from '../_shared/cors.ts'
 import {
@@ -195,7 +196,8 @@ serve(async (req: Request) => {
     if (insertErr) return errorResponse(insertErr.message, 500)
 
     // 7. Trả về link cho FE mở tab mới sang Meet.
-    const row = session as { id: string; meeting_uri: string }
+    const row = session as { id: string; meeting_uri: string; lesson_id: string }
+    scheduleMeetZalo(serviceRoleClient, row)
     return jsonResponse({
       meeting_uri: row.meeting_uri,
       meetingUri: row.meeting_uri,

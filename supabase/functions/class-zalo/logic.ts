@@ -22,6 +22,7 @@ export interface SettingsPatch {
   remindHomework?: boolean
   remindSchedule?: boolean
   notifyNewHomework?: boolean
+  notifyMeetCreated?: boolean
 }
 
 export type SettingsValidationResult =
@@ -34,6 +35,7 @@ export interface ZaloConfigDto {
   remindHomework: boolean
   remindSchedule: boolean
   notifyNewHomework: boolean
+  notifyMeetCreated: boolean
   lastError: string | null
   lastErrorAt: string | null
   updatedAt: string | null
@@ -154,6 +156,7 @@ const SETTINGS_KEYS = [
   'remindHomework',
   'remindSchedule',
   'notifyNewHomework',
+  'notifyMeetCreated',
 ] as const
 
 type SettingsKey = (typeof SETTINGS_KEYS)[number]
@@ -198,6 +201,7 @@ export function mapConfig(row: Record<string, unknown> | null | undefined): Zalo
     remindHomework: Boolean(row.remind_homework),
     remindSchedule: Boolean(row.remind_schedule),
     notifyNewHomework: row.notify_new_homework !== false,
+    notifyMeetCreated: row.notify_meet_created !== false,
     lastError: typeof row.last_error === 'string' ? row.last_error : null,
     lastErrorAt: typeof row.last_error_at === 'string' ? row.last_error_at : null,
     updatedAt: typeof row.updated_at === 'string' ? row.updated_at : null,

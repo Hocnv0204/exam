@@ -176,6 +176,7 @@ test('mapConfig maps fields to camelCase without exposing chat_id', () => {
     lastErrorAt: '2026-12-07T10:00:00Z',
     updatedAt: '2026-12-07T10:05:00Z',
     notifyNewHomework: true,
+    notifyMeetCreated: true,
     bot: null,
   })
   assert.equal('chat_id' in dto, false)
@@ -236,4 +237,7 @@ test('notifyNewHomework: nhận trong patch, mặc định true khi thiếu cộ
   assert.equal(validateSettingsPatch({ notifyNewHomework: 'no' }).ok, false)
   assert.equal(mapConfig({ is_enabled: true }).notifyNewHomework, true)
   assert.equal(mapConfig({ is_enabled: true, notify_new_homework: false }).notifyNewHomework, false)
+  assert.equal(validateSettingsPatch({ notifyMeetCreated: false }).patch.notifyMeetCreated, false)
+  assert.equal(validateSettingsPatch({ notifyMeetCreated: 'false' }).ok, false)
+  assert.equal(mapConfig({ is_enabled: true, notify_meet_created: false }).notifyMeetCreated, false)
 })

@@ -237,6 +237,7 @@ test('renderZaloCardBodyHTML hiển thị đúng các trạng thái và escape X
     assert.match(linked, /data-zalo-setting="remindHomework"/)
     assert.match(linked, /data-zalo-setting="remindSchedule"/)
     assert.match(linked, /data-zalo-setting="notifyNewHomework"/)
+    assert.match(linked, /data-zalo-setting="notifyMeetCreated"/)
     assert.match(linked, /Thông báo khi có bài mới/)
     assert.match(linked, /Nhắc bài tập đến hạn \(07:00, 12:00, 20:00 — bài hạn trong 3 ngày\)/)
     assert.match(linked, /Nhắc lịch học \(trước 1 tiếng và 30 phút\)/)
