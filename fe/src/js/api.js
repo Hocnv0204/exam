@@ -866,7 +866,7 @@ export const api = {
     return request(`guest-portal?${search}`, { ...options, method: 'GET', isPublic: anonymous, omitAuthorization: anonymous })
   },
   guestAction: (action, data = {}, options = {}) => {
-    const anonymous = action === 'download' && !state.token
+    const anonymous = ['download','preview','start-practice','submit-practice'].includes(action) && !state.token
     return request('guest-portal', { ...options, method: 'POST', isPublic: anonymous, omitAuthorization: anonymous,
       body: JSON.stringify({ ...data, action }) })
   },

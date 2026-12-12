@@ -29,7 +29,7 @@ async function loadPdfJs() {
   })
 }
 
-export async function renderPdfViewer(containerElement, pdfUrl) {
+export async function renderPdfViewer(containerElement, pdfUrl, { initialPage = 1, onPage, signal } = {}) {
   if (!containerElement || !pdfUrl) return
 
   containerElement.innerHTML = `
@@ -41,7 +41,9 @@ export async function renderPdfViewer(containerElement, pdfUrl) {
 
   try {
     const pdfjs = await loadPdfJs()
-    const loadingTask = pdfjs.getDocument(pdfUrl)
+    if (signal?.aborted) return
+    const loadingTask = pdfjs.getDocument({ url: pdfUrl, isEvalSupported: false })
+    signal?.addEventListener('abort', () => loadingTask.destroy().catch(() => {}), { once: true })
     const pdf = await loadingTask.promise
 
     containerElement.innerHTML = ''
@@ -192,6 +194,7 @@ export async function renderPdfViewer(containerElement, pdfUrl) {
 
     // Render each PDF page canvas
     for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+      if (signal?.aborted) return
       const page = await pdf.getPage(pageNum)
       const containerWidth = Math.max(containerElement.clientWidth - 32, 280)
       const unscaledViewport = page.getViewport({ scale: 1.0 })
@@ -241,6 +244,19 @@ export async function renderPdfViewer(containerElement, pdfUrl) {
       }).promise
     }
 
+    const setPage = n => {
+      currentPageNum = n
+      const indicator = toolbarElem?.querySelector('#pdf-page-indicator')
+      if (indicator) indicator.textContent = `${n} / ${totalPages}`
+      onPage?.(n)
+    }
+    function jump(n) {
+      setPage(n)
+      const target = pagesData[n - 1].pageContainer
+      if (onPage) wrapper.scrollTop += target.getBoundingClientRect().top - wrapper.getBoundingClientRect().top - 48
+      else target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+    if (initialPage > 1) jump(Math.min(initialPage, totalPages))
     // Real-time Scroll Page Tracker
     wrapper.addEventListener('scroll', () => {
       const wrapperRect = wrapper.getBoundingClientRect()
@@ -249,9 +265,7 @@ export async function renderPdfViewer(containerElement, pdfUrl) {
         if (rect.top <= wrapperRect.top + 150 && rect.bottom >= wrapperRect.top + 50) {
           const pageNum = parseInt(item.pageContainer.getAttribute('data-page-num'), 10)
           if (pageNum !== currentPageNum) {
-            currentPageNum = pageNum
-            const indicator = toolbarElem?.querySelector('#pdf-page-indicator')
-            if (indicator) indicator.textContent = `${currentPageNum} / ${totalPages}`
+            setPage(pageNum)
           }
           break
         }
@@ -290,16 +304,14 @@ export async function renderPdfViewer(containerElement, pdfUrl) {
     toolbarElem?.querySelector('#pdf-prev-page')?.addEventListener('click', (e) => {
       e.stopPropagation()
       if (currentPageNum > 1) {
-        currentPageNum--
-        pagesData[currentPageNum - 1]?.pageContainer.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        jump(currentPageNum - 1)
       }
     })
 
     toolbarElem?.querySelector('#pdf-next-page')?.addEventListener('click', (e) => {
       e.stopPropagation()
       if (currentPageNum < totalPages) {
-        currentPageNum++
-        pagesData[currentPageNum - 1]?.pageContainer.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        jump(currentPageNum + 1)
       }
     })
 
@@ -340,9 +352,12 @@ export async function renderPdfViewer(containerElement, pdfUrl) {
     })
 
   } catch (err) {
+    if (signal?.aborted) return
     console.warn('PDF.js rendering error, fallback to iframe:', err)
-    containerElement.innerHTML = `
-      <iframe src="${pdfUrl}" style="width:100%; height:100%; border:none; background:#f8fafc; -webkit-overflow-scrolling:touch;"></iframe>
-    `
+    const iframe = document.createElement('iframe')
+    iframe.src = pdfUrl
+    iframe.title = 'Đọc tài liệu PDF'
+    iframe.style.cssText = 'width:100%; height:100%; border:none; background:#f8fafc;'
+    containerElement.replaceChildren(iframe)
   }
 }

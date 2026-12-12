@@ -5,6 +5,7 @@ import { escapeHtml } from '../utils/download-helper.js'
 import { renderMascot } from '../components/mascot.js'
 import { renderMochiPublicTopbar, bindMochiPublicTopbar } from '../components/mochi-public-topbar.js'
 import { TUTOR_PROFILE } from '../data/tutor-profile.js'
+import { bindLearning } from './guest-learning.js'
 
 const pages = {
   'guest-library': ['documents', 'Tài liệu học tập', 'Chọn lớp, tìm bài và tải PDF miễn phí.'],
@@ -24,7 +25,7 @@ const select = (key, title, options, active) => `
   ).join('')}</select>`
 
 function savedGrade() {
-  try { return sessionStorage.getItem('guest-grade') === '11' ? 11 : 12 } catch { return 12 }
+  try { return localStorage.getItem('guest-grade') === '11' ? 11 : 12 } catch { return 12 }
 }
 
 export function renderGuestPortalView() {
@@ -43,6 +44,7 @@ export function renderGuestPortalView() {
         <div class="gp-art" aria-hidden="true">${icon('flask')}${renderMascot({ size: 178, mood: 'cheer' })}${icon('square-root-variable')}</div>
       </section>
       ${restricted ? '<p class="gp-panel gp-empty">Cần tài khoản khách để xem kết quả. <a href="#login?guest=1">Đăng nhập</a></p>' : `
+        <div data-learning class="gp-learning"></div>
         <div class="${resource === 'documents' ? 'gp-library' : ''}">
           <div data-subjects></div>
           <section>
@@ -51,6 +53,7 @@ export function renderGuestPortalView() {
           </section>
         </div>`}
       <dialog class="gp-dialog" aria-labelledby="gp-dialog-title"></dialog>
+      <dialog class="gp-study" aria-labelledby="gp-study-title"></dialog>
     </main>
   </div>`
 }
@@ -77,6 +80,7 @@ function filters(resource, classes, params, member) {
     ${library ? select('kind', 'Loại tài liệu', [['', 'Tất cả loại'], ...Object.entries(kinds)], kind)
       + select('sort', 'Sắp xếp', [['new', 'Mới nhất'], ['popular', 'Tải nhiều']], sort) : ''}
     ${resource === 'exams' && current ? select('chapterId', 'Chương', [['', 'Tất cả chương'], ...chapters.map(c => [c.id, c.name])], chapterId) : ''}
+    ${resource === 'exams' && chapterId ? select('lessonId', 'Bài học', [['', 'Tất cả bài'], ...(chapters.find(c=>c.id===chapterId)?.lessons || []).map(l=>[l.id,l.name])],lessonId) : ''}
     ${resource === 'exams' && member ? select('status', 'Trạng thái', [['', 'Mọi trạng thái'], ['done', 'Đã thi'], ['todo', 'Chưa thi']], status) : ''}
     ${resource === 'results' ? select('scoreBand', 'Mức điểm', [['', 'Mọi mức điểm'], ['high', 'Từ 8 điểm'], ['mid', '5 đến dưới 8 điểm'], ['low', 'Dưới 5 điểm']], scoreBand) : ''}`
   return { subjects, tools }
@@ -95,6 +99,12 @@ function pager({ items, total, page, limit }) {
     </div></nav>`
 }
 
+function related(item, target) {
+  const query = new URLSearchParams({ grade:item.grade,classId:item.classId,chapterId:item.chapterId })
+  if (item.lessonId) query.set('lessonId',item.lessonId)
+  return `<a class="gp-outline" href="#guest-${target}?${esc(query.toString())}">${target === 'exams' ? 'Luyện theo bài' : 'Tài liệu liên quan'}</a>`
+}
+
 function documents(data, classes, params) {
   const current = classes.find(c => c.id === params.classId)
   const chapter = current?.chapters.find(c => c.id === params.chapterId)
@@ -111,7 +121,12 @@ function documents(data, classes, params) {
         <div><h3>${esc(d.title)}</h3><p>${[label(d), esc(ch?.name), esc(topic?.name)].filter(Boolean).join(' · ')}</p>
           <div class="gp-meta"><span class="gp-tag ${d.kind === 'REVIEW' ? 'gp-ok' : d.kind === 'EXERCISE' ? 'gp-blue' : ''}">${esc(kinds[d.kind])}</span>
             PDF · ${size} · <span data-count>${number(d.downloads)} lượt tải</span></div>
-          <span role="status"></span>
+          <div class="gp-actions">
+            <button class="gp-primary" data-read="${esc(d.id)}">${icon('book-open')} Đọc PDF</button>
+            ${related(d,'exams')}
+            <button data-favorite="${esc(d.id)}" aria-pressed="false" aria-label="Yêu thích" title="Yêu thích">${icon('heart')}</button>
+            <button data-share="${esc(d.id)}" aria-label="Chia sẻ tài liệu" title="Chia sẻ và QR">${icon('share-nodes')}</button>
+          </div><span role="status"></span>
         </div>
         <button type="button" data-download="${esc(d.id)}">${icon('download')} Tải PDF</button>
       </article>`
@@ -126,7 +141,9 @@ function exams(items, member) {
       <div class="gp-between"><span class="gp-tag ${x.subject === 'Toán' ? 'gp-blue' : ''}">${label(x)}</span><span class="gp-tag gp-ok">${status}</span></div>
       <h2>${esc(x.title)}</h2>
       <div class="gp-meta">${icon('file-lines')} ${esc(x.questionCount)} câu ${icon('clock')} ${esc(x.durationMinutes)} phút</div>
-      <button type="button" class="gp-primary" data-exam="${esc(x.id)}">${member ? '' : icon('lock')}${done ? 'Thi lại' : 'Vào thi'} ${icon('arrow-right')}</button>
+      ${x.allowGuestPractice ? `<button class="gp-primary" data-practice="${esc(x.id)}">${icon('pen')} Luyện miễn phí</button>` : ''}
+      <button type="button" class="${x.allowGuestPractice ? 'gp-outline' : 'gp-primary'}" data-exam="${esc(x.id)}">${member ? '' : icon('lock')}${done ? 'Thi lại' : 'Vào thi'} ${icon('arrow-right')}</button>
+      <div class="gp-actions">${related(x,'library')}<button data-share="${esc(x.id)}" aria-label="Chia sẻ đề" title="Chia sẻ và QR">${icon('share-nodes')}</button></div>
     </article>`
   }).join('')}</div>`
 }
@@ -212,12 +229,37 @@ export function bindGuestPortalEvents() {
   const member = state.user?.isGuest === true
   const session = state.sessionVersion
   const active = () => root.isConnected && session === state.sessionVersion
-  const defaults = { classId: '', chapterId: '', lessonId: '', q: '', page: 1 }
+  const defaults = { id:'', classId: '', chapterId: '', lessonId: '', q: '', page: 1 }
   if (resource === 'documents') Object.assign(defaults, { kind: '', sort: 'new' })
   const params = { ...defaults, grade: savedGrade(), limit: 5 }
+  const url = new URLSearchParams(window.location.hash.split('?')[1])
+  const filterKey = `guest-selection:${member ? state.user.id : 'public'}:${resource}`
+  let selection = url
+  if (!url.size) {
+    try { selection = new URLSearchParams(localStorage.getItem(filterKey) || '') } catch {}
+  }
+  for (const key of ['id','classId','chapterId','lessonId']) params[key] = selection.get(key) || ''
+  if (params.id) params.grade = ''
+  else if (['11','12'].includes(url.get('grade'))) params.grade = Number(url.get('grade'))
   let classes, request, timer, items = []
+  const learning = bindLearning(root, member, active, params, () => items)
+  function leaveSharedLink() {
+    if (params.id && !params.grade) params.grade = savedGrade()
+    params.id = ''
+    if (url.size) history.replaceState(null,'',window.location.hash.split('?')[0])
+  }
 
   function controls() {
+    const current = classes.find(c => c.id === params.classId && c.grade === params.grade)
+    if (!current) params.classId = ''
+    const chapter = current?.chapters.find(ch=>ch.id===params.chapterId)
+    if (!chapter) params.chapterId = ''
+    if (!chapter?.lessons.some(l=>l.id===params.lessonId)) params.lessonId = ''
+    if (!params.id) {
+      try { localStorage.setItem(filterKey,new URLSearchParams({classId:params.classId,chapterId:params.chapterId,lessonId:params.lessonId}).toString()) } catch {}
+    }
+    const grade = root.querySelector('[data-filter=grade]')
+    if (grade) grade.value = String(params.grade || savedGrade())
     const focused = document.activeElement
     const { subjects, tools } = filters(resource, classes, params, member)
     root.querySelector('[data-subjects]').innerHTML = subjects
@@ -251,13 +293,18 @@ export function bindGuestPortalEvents() {
         return load(scroll)
       }
       items = data.items
+      if (params.id && items.length) {
+        params.grade = items[0].grade
+        controls()
+      }
       if (!items.length) {
         const text = { documents: 'Chưa có tài liệu phù hợp', exams: 'Chưa có đề đang mở', results: 'Chưa có kết quả thi' }
         list.innerHTML = `<div class="gp-panel gp-empty"><h3>${text[resource]}</h3><p>Thử chọn lớp hoặc môn học khác.</p>${reset}</div>`
       } else {
         const rows = resource === 'documents' ? documents(data, classes, params)
           : resource === 'exams' ? exams(items, member) : results(data)
-        list.innerHTML = rows + pager(data)
+        list.innerHTML = (params.id ? reset : '') + rows + pager(data)
+        learning?.refresh()
       }
       if (scroll) {
         list.focus({ preventScroll: true })
@@ -270,6 +317,7 @@ export function bindGuestPortalEvents() {
 
   root.addEventListener('input', e => {
     if (!e.target.matches('input[type=search]')) return
+    leaveSharedLink()
     params.q = e.target.value
     params.page = 1
     request?.abort()
@@ -280,12 +328,16 @@ export function bindGuestPortalEvents() {
   root.addEventListener('change', e => {
     const key = e.target.dataset.filter
     if (!key) return
+    leaveSharedLink()
     params[key] = ['grade', 'limit'].includes(key) ? Number(e.target.value) : e.target.value
     params.page = 1
     if (key === 'grade') {
-      try { sessionStorage.setItem('guest-grade', String(params.grade)) } catch {}
+      try { localStorage.setItem('guest-grade', String(params.grade)) } catch {}
       Object.assign(params, { classId: '', chapterId: '', lessonId: '' })
       if (classes) controls()
+    } else if (key === 'chapterId') {
+      params.lessonId = ''
+      controls()
     }
     load(key === 'limit')
   })
@@ -312,6 +364,8 @@ export function bindGuestPortalEvents() {
     else if ('lesson' in d) params.lessonId = d.lesson
     else if ('reset' in d) Object.assign(params, defaults, { scoreBand: '', status: '' })
     else return
+    leaveSharedLink()
+    if (!params.grade) params.grade = savedGrade()
     params.page = 1
     controls()
     load()

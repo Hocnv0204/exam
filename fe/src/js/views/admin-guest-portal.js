@@ -36,10 +36,6 @@ export function renderAdminGuestPortalView() {
     ${renderSidebar('admin-guest-portal')}
     <div class="main-content">${renderNavbar('Quản trị / Cổng học tập cho khách')}
       <div class="content-body"><div id="admin-guest-portal">
-        <nav class="gp-panel" aria-label="Cổng khách"><strong>Cổng khách</strong>
-          ${Object.entries(sections).map(([key, [title, symbol]]) =>
-            button('section', `${icon(symbol)} ${title}`, `data-section="${key}"`)).join('')}
-        </nav>
         <section><header></header><div class="gp-filters"></div>
           <div class="gp-notice" role="status"></div><div class="gp-list" aria-live="polite">Đang tải…</div>
         </section>
@@ -90,9 +86,10 @@ function itemRow(tab, item, course, index) {
     <div class="gp-grow"><h3>${esc(item.title)}</h3>
       <p>${location} · ${doc ? `${esc(kinds[item.kind])} · ${size(item.sizeBytes)}` : `${esc(item.questionCount)} câu · ${esc(item.durationMinutes)} phút`}</p>
       <span class="gp-tag ${item.live ? 'gp-live' : ''}">${item.live ? live : doc ? 'Đã ẩn' : 'Bản nháp'}</span>
-      <small>${doc ? `${esc(item.downloads)} lượt tải` : 'Chỉ tài khoản khách'}</small>
+      <small>${doc ? `${esc(item.downloads)} lượt tải` : item.allowGuestPractice ? 'Cho phép luyện miễn phí khi đề mở' : 'Chỉ tài khoản khách'}</small>
     </div>
-    <div class="gp-row">${button('toggle', item.live ? 'Ẩn' : doc ? live : 'Mở thi')}
+    <div class="gp-row">${doc ? '' : button('practice', item.allowGuestPractice ? 'Tắt luyện miễn phí' : 'Bật luyện miễn phí', `aria-pressed="${!!item.allowGuestPractice}"`)}
+    ${button('toggle', item.live ? 'Ẩn' : doc ? live : 'Mở thi')}
     ${doc ? button('edit', icon('pen'), edit) : `<a href="${examLink(item.classId, item.id)}" ${edit}>${icon('pen')}</a>`}</div>
   </article>`
 }
@@ -108,7 +105,7 @@ export function bindAdminGuestPortalEvents() {
   const notice = $('.gp-notice')
   const dialog = $('dialog')
   const params = new URLSearchParams(window.location.hash.split('?')[1])
-  let tab = Object.hasOwn(sections, params.get('tab')) ? params.get('tab') : 'documents'
+  const tab = Object.hasOwn(sections, params.get('tab')) ? params.get('tab') : 'documents'
   let classes = null
   let items = []
   let page = 1
@@ -119,10 +116,16 @@ export function bindAdminGuestPortalEvents() {
   const byGrade = () => (classes || []).filter(c => String(c.grade) === filter.grade)
 
   function heading() {
-    root.querySelectorAll('[data-section]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.section === tab)))
     const [title, , description, action] = sections[tab]
+    const target = course() || byGrade()[0]
+    const query = tab === 'exams' && target && esc(new URLSearchParams({
+      guestClassId: target.id, grade: target.grade, chapterId: filter.chapterId || '', lessonId: filter.lessonId || ''
+    }).toString())
     $('header').innerHTML = `<div class="gp-row"><div class="gp-grow"><h1>${title}</h1><p>${description}</p></div>
-      ${action && (tab === 'accounts' || classes?.length) ? button('add', `${icon(tab === 'documents' ? 'upload' : 'plus')} ${action}`, 'class="gp-primary"') : ''}</div>`
+      ${query ? `${button('copy', `${icon('copy')} Sao chép đề học sinh`)}
+        <a href="#question-bank?${query}">${icon('boxes-stacked')} Ngân hàng câu hỏi</a>
+        <a class="gp-primary" href="#create-homework?${query}">${icon('plus')} ${action}</a>` :
+        action && tab !== 'exams' && (tab === 'accounts' || classes?.length) ? button('add', `${icon(tab === 'documents' ? 'upload' : 'plus')} ${action}`, 'class="gp-primary"') : ''}</div>`
   }
 
   function renderFilters() {
@@ -293,12 +296,14 @@ export function bindAdminGuestPortalEvents() {
     const destination = `<label>Môn và lớp${select('classId', 'Môn và lớp', choices, initial.classId || byGrade()[0]?.id, 'required')}</label>
       <div class="gp-destination"></div>`
     if (exam) {
-      const form = modal('Tạo đề cho khách', `${destination}
-        <div class="gp-row"><a class="gp-primary" data-create>Soạn đề bằng Markdown</a>
-        <a data-bank>Ngân hàng câu hỏi</a></div>
-        <h3>Sao chép đề có sẵn</h3>
+      const form = modal('Sao chép đề học sinh', `<h3>Đề nguồn</h3>
+        <div class="gp-levels">
+          ${['Lớp', 'Chương', 'Bài học'].map((label, i) => `<label>${label}${select(['sourceClass','sourceChapter','sourceLesson'][i], label + ' nguồn', [['', 'Tất cả']], '', 'disabled')}</label>`).join('')}
+        </div>
         <input type="search" aria-label="Tìm đề nguồn" placeholder="Tìm đề nguồn…">
-        <div class="gp-source"></div>${field('title', 'Tên đề mới')}`, 'Sao chép đề', async ({ homeworkId, lessonId, title }) => {
+        <div class="gp-source" aria-live="polite"></div>
+        <h3>Lưu bản nháp vào Cổng khách</h3>
+        <div class="gp-levels">${destination}</div>${field('title', 'Tên đề mới')}`, 'Sao chép đề', async ({ homeworkId, lessonId, title }) => {
         if (!homeworkId || !lessonId) throw new Error('Hãy chọn đề nguồn và bài học đích.')
         await api.guestAction('copy-exam', { homeworkId, lessonId, title })
       })
@@ -363,12 +368,11 @@ export function bindAdminGuestPortalEvents() {
 
   root.onclick = async event => {
     const el = event.target.closest('[data-act]')
-    if (!el || dialog.contains(el) || el.disabled) return
+    if (!el || event.composedPath().includes(dialog) || el.disabled) return
     const action = el.dataset.act
     const item = items[el.closest('[data-index]')?.dataset.index]
     notice.textContent = ''
-    if (action === 'section' || action === 'clear') {
-      tab = el.dataset.section || tab
+    if (action === 'clear') {
       resetFilters()
       return load()
     }
@@ -383,11 +387,12 @@ export function bindAdminGuestPortalEvents() {
         async () => { await api.setUserLock(item.id, !item.isLocked) })
       return
     }
-    if (action === 'toggle') {
+    if (action === 'toggle' || action === 'practice') {
       const resource = tab
       el.disabled = true
       try {
-        await api.guestAction('toggle', { resource, id: item.id, live: !item.live })
+        if (action === 'practice') await api.guestAction('set-practice', { id:item.id, enabled:!item.allowGuestPractice })
+        else await api.guestAction('toggle', { resource, id: item.id, live: !item.live })
         if (root.isConnected && resource === tab) load(false)
       } catch (error) {
         if (resource === tab) notice.textContent = message(error)
@@ -406,7 +411,7 @@ export function bindAdminGuestPortalEvents() {
         field('password', 'Mật khẩu (ít nhất 6 ký tự)', '', 'type="password" minlength="6" autocomplete="new-password"'), 'Tạo tài khoản', async values => {
         await api.guestAction('create-account', values)
       })
-    } else editContent(item)
+    } else if (['copy', 'add', 'edit'].includes(action)) editContent(item)
   }
   load()
 }
@@ -421,16 +426,6 @@ function bindDestination(form, classes, initial, exam) {
     target.innerHTML = `<label>Chương${select('chapterId', 'Chương', chapter ? pairs(course.chapters) : [['', 'Chưa có chương']], chapter?.id, 'required')}</label>
       <label>Bài học${select('lessonId', 'Bài học', exam ? (lessons.length ? lessons : [['', 'Chưa có bài học']]) :
         [['', 'Cả chương'], ...lessons], lessonId, exam ? 'required' : '')}</label>`
-    if (exam) {
-      const sync = () => {
-        const query = new URLSearchParams({ guestClassId: course.id, chapterId: chapter?.id || '',
-          lessonId: form.elements.lessonId.value, grade: course.grade })
-        form.querySelector('[data-create]').href = `#create-homework?${query}`
-        form.querySelector('[data-bank]').href = `#question-bank?${query}`
-      }
-      form.elements.lessonId.onchange = sync
-      sync()
-    }
   }
   classSelect.onchange = () => update()
   target.onchange = ({ target }) => { if (target.name === 'chapterId') update(target.value) }
@@ -440,13 +435,51 @@ function bindDestination(form, classes, initial, exam) {
 function bindSource(form) {
   const search = form.querySelector('[type="search"]')
   const box = form.querySelector('.gp-source')
+  const { sourceClass, sourceChapter, sourceLesson } = form.elements
+  const levels = [sourceClass, sourceChapter, sourceLesson]
+  const loaders = [() => api.getClasses(), id => api.getChapters(id), id => api.getLessons(id)]
+  async function populate(index) {
+    const parent = levels[index - 1]
+    const parentId = parent?.value
+    for (const el of levels.slice(index)) {
+      el.disabled = true
+      el.replaceChildren(new Option('Tất cả', ''))
+    }
+    const el = levels[index]
+    if (!el || (parent && !parentId)) return
+    const loading = new Option('Đang tải…', '')
+    el.replaceChildren(loading)
+    try {
+      const result = await loaders[index](parentId)
+      if (!loading.isConnected) return
+      const rows = result.items || result
+      el.replaceChildren(new Option('Tất cả', ''), ...rows.map(x => new Option(x.name || x.title, x.id)))
+    } catch {
+      if (!loading.isConnected) return
+      el.replaceChildren(new Option('Lỗi tải bộ lọc', ''), new Option('Thử lại', 'retry'))
+    }
+    el.disabled = false
+  }
+  levels.forEach((el, index) => {
+    el.onchange = () => {
+      const retry = el.value === 'retry'
+      populate(retry ? index : index + 1)
+      load(1)
+    }
+  })
+  populate(0)
   let revision = 0
   let timer
   async function load(page) {
+    clearTimeout(timer)
+    form.elements.title.value = ''
     const id = ++revision
     box.textContent = 'Đang tải đề nguồn…'
     try {
-      const result = await api.getHomeworks({ search: search.value.trim(), page, pageSize: 10 }, '', '', { silent: true })
+      const result = await api.getHomeworks({
+        classId: sourceClass.value, chapterId: sourceChapter.value, lessonId: sourceLesson.value,
+        search: search.value.trim(), page, pageSize: 10
+      }, '', '', { silent: true })
       if (id !== revision || !form.isConnected) return
       const rows = result.items || result
       const last = Number(result.totalPages) || 1

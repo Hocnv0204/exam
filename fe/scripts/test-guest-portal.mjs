@@ -13,7 +13,20 @@ globalThis.document = {
 
 const { api } = await import('../src/js/api.js')
 const { state } = await import('../src/js/state.js')
+const { progress,todayVN } = await import('../src/js/utils/guest-learning.js')
 const { renderGuestPortalView, bindGuestPortalEvents } = await import('../src/js/views/guest-portal.js')
+
+test('Ngày VN, chuỗi không đếm trùng, làm đúng lần sau loại câu sai khỏi sổ',()=>{
+  assert.equal(todayVN(Date.parse('2026-12-11T17:00:00Z')),'2026-12-12')
+  const results = [12,12,11,10,8].map((d,i)=>({daily:true,date:`2026-12-${String(d).padStart(2,'0')}`,
+    questions:[{id:'q',lessonId:'l',homeworkId:'h',correct:i===0}]}))
+  const stats = progress(results,'2026-12-13')
+  assert.equal(stats.streak,3)
+  assert.equal(stats.wrong.length,0)
+  assert.equal(stats.topics[0].count,5)
+  assert.equal(progress(results,'2026-12-14').streak,0)
+  assert.equal(progress(results,'2026-12-14').best,3)
+})
 
 test('Chỉ tài khoản khách có liên kết và vùng tải kết quả cá nhân', () => {
   location.hash = '#guest-results'

@@ -14,7 +14,7 @@ export function pageFilters(params: URLSearchParams) {
   const limit = Number(params.get('limit') || 10)
   if (!Number.isInteger(page) || page < 1 || page > 100000 || ![5, 10, 20].includes(limit)) return null
   const filters: Record<string, string | number> = { page, limit }
-  for (const key of ['classId', 'lessonId', 'chapterId', 'homeworkId']) {
+  for (const key of ['classId', 'lessonId', 'chapterId', 'homeworkId', 'id']) {
     const id = params.get(key)
     if (id && !uuid(id)) return null
     if (id) filters[key] = id

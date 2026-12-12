@@ -21,7 +21,7 @@ try {
     alter table profiles add is_locked boolean default false,add balance numeric not null default 0;
     alter table lessons add is_trial boolean default false;
     alter table homeworks add type text,add max_attempts int default 1,add max_violations int,add show_solutions boolean,add deadline timestamptz;
-    alter table question_answers add explanation text;
+    ${sql('20260801000023_add_interactive_question_fields')}
     alter table submissions add status text,add duration_seconds_taken int,add is_late boolean,add is_trial boolean,add attempt_no int,add exam_session_id uuid;
     create table submission_answers(submission_id uuid,question_id uuid,given_answer jsonb,is_correct boolean,score_earned numeric,grading_status text,teacher_feedback text);
     create table student_classes(student_id uuid,class_id uuid,status text default 'ACTIVE');
@@ -35,7 +35,7 @@ try {
   const start = dashboard.indexOf('CREATE OR REPLACE FUNCTION public.fn_get_dashboard_financial_stats()')
   await db.exec(dashboard.slice(start,dashboard.indexOf('$$;',dashboard.indexOf('AS $$',start)+5)+3))
   for (const file of ['20261031000000_allow_late_exam_attempts','20261113000000_exam_attempt_requests',
-    '20261114000000_exam_attempt_notifications','20261212000000_guest_portal']) await db.exec(sql(file))
+    '20261114000000_exam_attempt_notifications','20261212000000_guest_portal','20261212010000_guest_learning']) await db.exec(sql(file))
   const profile = async (name,guest) => scalar(`with u as (insert into auth.users values(gen_random_uuid()) returning id)
     insert into profiles(id,username,full_name,is_guest) select id,$1,$1,$2 from u returning id`, [name,guest])
   const guest = await profile('guest',true), other = await profile('other',true), student = await profile('student',false)
@@ -64,6 +64,9 @@ try {
   const doc = (ch,l) => scalar("insert into guest_documents(chapter_id,lesson_id,title,kind,url,size_bytes) values($1,$2,'Đề số 1','THEORY','https://files.example/file.pdf',100) returning id",[ch,l])
   await assert.rejects(doc(a.chapter,b.lesson), /Invalid document/)
   const id = await doc(a.chapter,a.lesson)
+  await db.query('insert into guest_learning_items(actor,document_id,page,favorite) values ($1,$2,9,true)',[guest,id])
+  assert.equal((await page('documents',guest)).items[0].learning.page,9)
+  assert.equal((await page('documents',other)).items[0].learning,null)
   assert.equal((await page('documents',null,false,{q:'de so'})).items[0].url,undefined)
   assert.ok(await scalar('select guest_download($1)',[id]))
   await db.exec('update guest_documents set live=false')
@@ -73,6 +76,24 @@ try {
   const init = (exam,user) => scalar("select init_exam_attempt($1,$2,'test')",[exam,user])
   await assert.rejects(init(a.exam,guest), /INVALID_EXAM/)
   await db.query('update homeworks set is_published=true where id=$1',[a.exam])
+  const pool = () => scalar('select guest_practice_pool($1,null,null,null)',[a.exam])
+  assert.deepEqual(await pool(),[])
+  await assert.rejects(db.query('update homeworks set allow_guest_practice=true where id=$1',[b.exam]),/Guest exams only/)
+  await db.query('update homeworks set allow_guest_practice=true where id=$1',[a.exam])
+  assert.equal((await pool())[0].mc_answer,'A')
+  assert.equal((await page('exams',null,false,{id:a.exam})).items[0].allowGuestPractice,true)
+  assert.equal((await page('exams',null,false,{id:b.exam})).total,0)
+  assert.equal(await scalar("select has_function_privilege('anon','guest_practice_pool(uuid,integer,date,uuid[])','execute')"),false)
+  assert.equal(await scalar("select guest_claim('abc',true)"),true)
+  assert.equal(await scalar("select guest_claim('abc',true)"),false)
+  await db.query("update homeworks set deadline=now()-interval '1 day' where id=$1",[a.exam])
+  assert.deepEqual(await pool(),[])
+  await db.query('update homeworks set deadline=null where id=$1',[a.exam])
+  const daily = () => db.query("insert into guest_practice_results values(gen_random_uuid(),$1,current_date,'{}',now())",[guest])
+  await daily()
+  await assert.rejects(daily(),/unique/)
+  assert.equal((await scalar('select guest_daily_days($1)',[guest])).length,1)
+  assert.deepEqual(await scalar('select guest_daily_days($1)',[other]),[])
   await assert.rejects(init(a.exam,student), /FORBIDDEN/)
   await assert.rejects(init(b.exam,guest), /FORBIDDEN/)
   assert.ok((await init(b.exam,student)).success)
@@ -91,7 +112,19 @@ try {
   assert.equal((await page('exams',guest,false,{status:'done'})).total,1)
   await db.query('update profiles set is_locked=true where id=$1',[other])
   await assert.rejects(init(a.exam,other), /FORBIDDEN/)
+  const challenge = grade => scalar("select guest_practice_pool(null,$1,(now() at time zone 'Asia/Ho_Chi_Minh')::date,null)",[grade])
+  await db.query(`with qs as (insert into questions(homework_id,question_number,question_type,prompt)
+    select $1,i,'SHORT_ANSWER','Bài '||i from generate_series(2,6) i returning id)
+    insert into question_answers(question_id,sa_answer) select id,10 from qs`,[a.exam])
+  const today = await challenge(12)
+  assert.equal(today.length,5)
+  assert.deepEqual(await challenge(12),today)
+  assert.deepEqual(await challenge(11),[])
+  await db.query('update homeworks set is_published=false where id=$1',[a.exam])
+  assert.deepEqual(await challenge(12),[])
   await db.exec('set role authenticated')
+  await assert.rejects(db.query('select * from guest_practice_results'),/permission denied/)
+  await assert.rejects(db.query('select * from guest_learning_items'),/permission denied/)
   await assert.rejects(page('accounts',null,true), /permission denied/)
   console.log('Guest portal DB checks passed')
 } catch (e) {

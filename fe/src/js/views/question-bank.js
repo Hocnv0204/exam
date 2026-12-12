@@ -47,7 +47,7 @@ let allQuestions = []
 let allClasses = []
 
 // Only the destination picker changes; question taxonomy and class caches remain independent.
-async function guestDestination(classSelect, typeId) {
+async function guestDestination(classSelect, typeId, chapterSelect, lessonSelect) {
   const hash = window.location.hash
   const params = new URLSearchParams(hash.split('?')[1])
   const id = params.get('guestClassId')
@@ -60,11 +60,8 @@ async function guestDestination(classSelect, typeId) {
   try {
     const { classes } = await api.guestList('catalog', { admin: true })
     if (!classSelect.isConnected || hash !== window.location.hash) return
-    const course = classes.find(c => c.id === id)
-    if (!course) throw new Error('Không tìm thấy lớp khách')
-    classSelect.replaceChildren(new Option(`Cổng khách · ${course.subject} ${course.grade}`, id))
-    classSelect.dataset.guestReturn = `#admin-guest-portal?tab=exams&grade=${course.grade}`
-    classSelect.dispatchEvent(new Event('change'))
+    const { bindGuestExamDestination } = await import('../utils/guest-exam-destination.js')
+    bindGuestExamDestination(classes, params, classSelect, chapterSelect, lessonSelect)
   } catch (err) {
     showToast(err.message, 'error')
   }
@@ -3911,6 +3908,7 @@ function openCreateFromSelectedModal(questionBankIds, options = {}) {
   const chapterSel = document.getElementById('create-selected-chapter')
   const lessonSel = document.getElementById('create-selected-lesson')
   classSel?.addEventListener('change', async (e) => {
+    if (classSel.dataset.guestReturn) return
     const clId = e.target.value
     chapterSel.innerHTML = '<option value="">Đang tải...</option>'
     lessonSel.innerHTML = '<option value="">-- Chọn chương trước --</option>'
@@ -3921,6 +3919,7 @@ function openCreateFromSelectedModal(questionBankIds, options = {}) {
     } catch (_) { chapterSel.innerHTML = '<option value="">Lỗi tải chương</option>' }
   })
   chapterSel?.addEventListener('change', async (e) => {
+    if (classSel.dataset.guestReturn) return
     const chId = e.target.value
     lessonSel.innerHTML = '<option value="">Đang tải...</option>'
     if (!chId) { lessonSel.innerHTML = '<option value="">-- Chọn chương trước --</option>'; return }
@@ -3931,7 +3930,7 @@ function openCreateFromSelectedModal(questionBankIds, options = {}) {
   })
   bindHomeworkConfigFields('cs')
   bindHomeworkTypeCoupling('create-selected-type', 'cs-attempts', 'cs-violations')
-  guestDestination(classSel, 'create-selected-type')
+  guestDestination(classSel, 'create-selected-type', chapterSel, lessonSel)
 
   const handleSelectedExport = async (mode) => {
     const btnStudent = document.getElementById('create-selected-export-student')
@@ -7435,6 +7434,7 @@ async function openMatrixGeneratorModal() {
   })
 
   destClassSel?.addEventListener('change', async (e) => {
+    if (destClassSel.dataset.guestReturn) return
     const clId = e.target.value
     if (clId) {
       await Promise.all([
@@ -7450,6 +7450,7 @@ async function openMatrixGeneratorModal() {
   })
 
   destChapterSel?.addEventListener('change', async (e) => {
+    if (destClassSel.dataset.guestReturn) return
     const chId = e.target.value
     if (chId) {
       await loadLessonsForChapter(chId, destLessonSel)
@@ -7884,7 +7885,7 @@ async function openMatrixGeneratorModal() {
   // Cụm cấu hình bài tập dùng chung form tạo bài tập
   bindHomeworkConfigFields('mx')
   bindHomeworkTypeCoupling('gen-exam-type', 'mx-attempts', 'mx-violations')
-  if (window.location?.hash.includes('guestClassId=')) guestDestination(destClassSel, 'gen-exam-type')
+  if (window.location?.hash.includes('guestClassId=')) guestDestination(destClassSel, 'gen-exam-type', destChapterSel, destLessonSel)
 
   // Pro: chọn nhanh hạn nộp + dòng mô tả (giống form tạo bài tập)
   const updateMxDeadlinePreview = () => {

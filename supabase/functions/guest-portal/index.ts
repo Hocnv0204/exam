@@ -4,6 +4,7 @@ import { requireAuth, type AuthenticatedUser } from '../../shared/auth-middlewar
 import { createServiceRoleClient } from '../../shared/supabase-client.ts'
 import { pageFilters, pdfKey, uuid } from './logic.ts'
 import { createStudentSchema } from '../../shared/validators.ts'
+import { practice } from './practice.ts'
 
 const invalid = () => errorResponse('Thông tin không hợp lệ.', 400)
 const missing = () => errorResponse('Không tìm thấy nội dung.', 404)
@@ -43,6 +44,28 @@ serve(async req => {
       const admin = params.get('admin') === 'true'
       if (admin && user?.role !== 'ADMIN') return forbidden()
       if (resource === 'catalog') return jsonResponse({ classes: await catalog(db) })
+      if (resource === 'learning') {
+        if (!user?.isGuest) return forbidden()
+        const filter = pageFilters(params)
+        if (!filter) return invalid()
+        const start = (Number(filter.page)-1)*Number(filter.limit)
+        const docs = params.get('kindOfData') === 'documents'
+        const query = docs
+          ? db.from('guest_learning_items').select('document_id,favorite,page,viewed_at,guest_documents!inner(title,live)')
+            .eq('guest_documents.live',true).order('viewed_at',{ ascending:false,nullsFirst:false }).order('document_id')
+          : db.from('guest_practice_results').select('summary').order('created_at',{ ascending:false }).order('id')
+        const { data,error } = await query.eq('actor',user.id).range(start,start+Number(filter.limit))
+        if (error) return failed()
+        const items = data.slice(0,Number(filter.limit)).map((r:any) => docs
+          ? {id:r.document_id,title:r.guest_documents.title,favorite:r.favorite,page:r.page,viewed:r.viewed_at}
+          : r.summary)
+        if (!docs && !start) {
+          const days = await db.rpc('guest_daily_days',{p_actor:user.id})
+          if (days.error) return failed()
+          return jsonResponse({ items, more:data.length>items.length, days:days.data })
+        }
+        return jsonResponse({ items, more:data.length>items.length })
+      }
       if (!['documents','exams','results','accounts'].includes(resource)) return invalid()
       if (resource === 'accounts' && !admin || resource === 'results' && !admin && !user?.isGuest) return forbidden()
       const filter = pageFilters(params)
@@ -52,9 +75,38 @@ serve(async req => {
       })
       return error ? failed() : jsonResponse(data)
     }
-    const b = await req.json().catch(() => null)
+    if (Number(req.headers.get('content-length')) > 262144) return invalid()
+    const raw = await req.text()
+    if (raw.length > 262144) return invalid()
+    let b
+    try { b = JSON.parse(raw) } catch { return invalid() }
     if (!b || typeof b !== 'object' || (b.id !== undefined && !uuid(b.id))) return invalid()
     const { action, id } = b
+    if (action === 'preview' && id) {
+      const {data,error} = await db.from('guest_documents').select('url').eq('id',id).eq('live',true).maybeSingle()
+      if (error) return failed()
+      return data ? jsonResponse(data) : missing()
+    }
+    if (action === 'save-learning') {
+      if (!user?.isGuest) return forbidden()
+      if (!uuid(b.documentId) || (b.favorite !== undefined && typeof b.favorite !== 'boolean') ||
+        (b.page !== undefined && (!Number.isInteger(b.page) || b.page<1 || b.page>100000)) ||
+        (b.favorite === undefined && !b.viewed && !b.page)) return invalid()
+      const { data:doc } = await db.from('guest_documents').select('id').eq('id',b.documentId).eq('live',true).maybeSingle()
+      if (!doc) return missing()
+      const {error} = await db.from('guest_learning_items').upsert({
+        actor:user.id,document_id:b.documentId,
+        ...(b.favorite !== undefined && {favorite:b.favorite}),
+        ...(b.page && {page:b.page}),
+        ...((b.viewed || b.page) && {viewed_at:new Date().toISOString()})
+      },{onConflict:'actor,document_id'})
+      return error ? failed() : jsonResponse({saved:true})
+    }
+    if (action === 'start-practice' || action === 'submit-practice') {
+      if (user && !user.isGuest) return forbidden()
+      return await practice(db,user?.id || null,b,req.headers.get('x-forwarded-for')?.split(',')[0] || 'unknown',
+        Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '')
+    }
     if (action === 'download' && id) {
       const { data, error } = await db.rpc('guest_download', { p_id: id })
       if (error) return failed()
@@ -111,13 +163,15 @@ serve(async req => {
       }
       return outcome(result)
     }
-    if (action === 'toggle' && id && typeof b.live === 'boolean') {
-      if (b.resource === 'documents') return outcome(await db.from('guest_documents').update({ live: b.live }).eq('id', id).select('id').maybeSingle())
-      if (b.resource !== 'exams') return invalid()
+    const practiceToggle = action === 'set-practice' && typeof b.enabled === 'boolean'
+    if (id && (practiceToggle || (action === 'toggle' && typeof b.live === 'boolean'))) {
+      if (!practiceToggle && b.resource === 'documents') return outcome(await db.from('guest_documents').update({ live: b.live }).eq('id', id).select('id').maybeSingle())
+      if (!practiceToggle && b.resource !== 'exams') return invalid()
       const { data: hw } = await db.from('homeworks').select('lesson_id,lessons!inner(chapters!inner(classes!inner(is_guest_catalog)))')
         .eq('id', id).eq('lessons.chapters.classes.is_guest_catalog', true).maybeSingle()
       if (!hw) return missing()
-      return outcome(await db.from('homeworks').update({ is_published: b.live }).eq('id', id).eq('lesson_id', hw.lesson_id).select('id').maybeSingle())
+      const change = practiceToggle ? { allow_guest_practice:b.enabled } : { is_published:b.live }
+      return outcome(await db.from('homeworks').update(change).eq('id', id).eq('lesson_id', hw.lesson_id).select('id').maybeSingle())
     }
     if (!['save-chapter','save-lesson','delete-chapter','delete-lesson'].includes(action)) return invalid()
     const classes = await catalog(db)

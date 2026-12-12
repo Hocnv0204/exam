@@ -2986,8 +2986,17 @@ export function bindCreateHwEvents() {
   const typeSelect = document.getElementById('hw-type')
   const guestParams = new URLSearchParams(window.location.hash.split('?')[1])
   const guestClassId = guestParams.get('guestClassId')
-  let guestReturn = '#admin-guest-portal?tab=exams'
+  const guestReturn = () => classSelect.dataset.guestReturn || '#admin-guest-portal?tab=exams'
   if (guestClassId) {
+    const assignList = document.getElementById('assign-students-list')
+    const assignment = assignList?.closest('.ap-assign-card') || assignList?.parentElement
+    if (assignment) assignment.style.display = 'none'
+    const links = document.querySelectorAll('.ap-btn-hero-cancel, .ap-btn-footer-cancel, .ap-breadcrumb-link[href="#homework-mgmt"]')
+    const syncLinks = () => links.forEach(link => { link.href = guestReturn() })
+    syncLinks()
+    lessonSelect.addEventListener('change', syncLinks)
+    const title = document.querySelector('.ap-create-hero-title')
+    if (title) title.textContent = guestParams.has('homeworkId') ? 'Sửa đề thi cho khách' : 'Tạo đề thi cho khách'
     typeSelect.value = 'EXAM'
     typeSelect.disabled = true
     classSelect.disabled = true
@@ -3201,10 +3210,12 @@ export function bindCreateHwEvents() {
   })
 
   chapterSelect?.addEventListener('change', (e) => {
+    if (guestClassId) return
     updateLessonsDropdown(e.target.value)
   })
 
   classSelect?.addEventListener('change', () => {
+    if (guestClassId) return
     updateChaptersDropdown()
     loadAssignStudents(classSelect?.value)
   })
@@ -3218,12 +3229,13 @@ export function bindCreateHwEvents() {
     if (guestClassId) {
       try {
         const { classes } = await api.guestList('catalog', { admin: true })
-        const target = classes.find(c => c.id === guestClassId)
-        if (!target) throw new Error('Không tìm thấy lớp khách')
-        classSelect.replaceChildren(new Option(`Cổng khách · ${target.subject} ${target.grade}`, target.id))
-        guestReturn += `&grade=${target.grade}`
-        await updateChaptersDropdown(hw?.chapterId || hw?.chapter_id || guestParams.get('chapterId'),
-          hw?.lessonId || hw?.lesson_id || guestParams.get('lessonId'))
+        const { bindGuestExamDestination } = await import('../utils/guest-exam-destination.js')
+        if (!classSelect.isConnected) return
+        if (hw) {
+          guestParams.set('chapterId', hw.chapterId || hw.chapter_id || '')
+          guestParams.set('lessonId', hw.lessonId || hw.lesson_id || '')
+        }
+        bindGuestExamDestination(classes, guestParams, classSelect, chapterSelect, lessonSelect, isEdit)
       } catch (error) {
         showToast(error.message, 'error')
       }
@@ -3908,7 +3920,7 @@ export function bindCreateHwEvents() {
         })
         showToast(`Đã cập nhật bài tập "${finalTitle}" thành công!`, 'success')
         showAutoBankSyncToast(updateResult?.autoBankSync)
-        window.location.hash = guestClassId ? guestReturn : '#homework-mgmt'
+        window.location.hash = guestClassId ? guestReturn() : '#homework-mgmt'
       } else {
         showToast('Đang lưu cấu hình bài tập...', 'info')
         const createResult = await api.createHomework({
@@ -3929,7 +3941,7 @@ export function bindCreateHwEvents() {
         })
         showToast(guestClassId ? 'Đã lưu bản nháp đề thi cho khách.' : `Đã xuất bản bài tập "${finalTitle}" thành công!`, 'success')
         showAutoBankSyncToast(createResult?.autoBankSync)
-        window.location.hash = guestClassId ? guestReturn : '#homework-mgmt'
+        window.location.hash = guestClassId ? guestReturn() : '#homework-mgmt'
       }
     } catch (err) {
       showToast(`Lưu bài tập thất bại: ${err.message}`, 'error')

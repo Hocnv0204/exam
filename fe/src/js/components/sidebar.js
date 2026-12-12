@@ -88,6 +88,24 @@ export function renderSidebar(currentRoute) {
   return renderClassicSidebar(currentRoute)
 }
 
+const guestLinks = [
+  ['documents', 'Tài liệu học tập', 'book'],
+  ['catalog', 'Chương & bài học', 'folder'],
+  ['exams', 'Phòng thi', 'file-pen'],
+  ['results', 'Kết quả thi', 'chart-column'],
+  ['accounts', 'Tài khoản khách', 'users']
+].map(([tab, label, icon]) => ({
+  tab, label, icon: `fa-${icon}`, route: `admin-guest-portal?tab=${tab}`
+}))
+
+function adminNavRoute(route) {
+  const params = new URLSearchParams(globalThis.location?.hash.split('?')[1])
+  if (route === 'admin-guest-portal') return (guestLinks.find(link => link.tab === params.get('tab')) || guestLinks[0]).route
+  if (['create-homework', 'question-bank'].includes(route) && params.get('guestClassId')) return 'admin-guest-portal?tab=exams'
+  if (route === 'assignment-review' && params.get('from') === 'guest') return 'admin-guest-portal?tab=results'
+  return route
+}
+
 const ADMIN_PRO_GROUPS = [
   {
     label: 'Tổng quan',
@@ -112,10 +130,10 @@ const ADMIN_PRO_GROUPS = [
     label: 'Học sinh',
     items: [
       { route: 'students', label: 'Học sinh', icon: 'fa-users', routes: ['students', 'student-details', 'student-report'] },
-      { route: 'admin-guest-portal', label: 'Cổng khách', icon: 'fa-book-open', routes: ['admin-guest-portal'] },
       { route: 'trial-management', label: 'Học thử', icon: 'fa-wand-magic-sparkles', routes: ['trial-management'] }
     ]
   },
+  { label: 'Cổng khách', items: guestLinks },
   {
     label: 'Tài chính & hệ thống',
     items: [
@@ -127,7 +145,7 @@ const ADMIN_PRO_GROUPS = [
 ]
 
 function renderAdminProLink(item, currentRoute) {
-  const active = item.routes.includes(currentRoute)
+  const active = item.routes ? item.routes.includes(currentRoute) : item.route === currentRoute
   return `<a class="nav-item ap-nav-item${active ? ' active' : ''}" href="#${item.route}"${active ? ' aria-current="page"' : ''}>
     <span class="ap-nav-icon"><i class="fa-solid ${item.icon}" aria-hidden="true"></i></span>
     <span>${item.label}</span>
@@ -135,6 +153,7 @@ function renderAdminProLink(item, currentRoute) {
 }
 
 export function renderAdminProSidebar(currentRoute) {
+  currentRoute = adminNavRoute(currentRoute)
   const name = escapeText(state.user?.fullName || 'Quản trị hệ thống')
   return `
     <aside class="sidebar ap-sidebar" id="app-sidebar" aria-label="Điều hướng quản trị">
@@ -159,6 +178,7 @@ export function renderAdminProSidebar(currentRoute) {
 
 // Markup classic được giữ nguyên để cờ Mochi tắt không làm thay đổi output.
 export function renderClassicSidebar(currentRoute) {
+  if (state.user?.role === 'ADMIN') currentRoute = adminNavRoute(currentRoute)
   const isGuest = !state.token
   const role = state.user?.role || 'STUDENT'
 
@@ -201,9 +221,6 @@ export function renderClassicSidebar(currentRoute) {
         <div class="nav-item ${currentRoute === 'homework-mgmt' || currentRoute === 'create-homework' ? 'active' : ''}" onclick="window.location.hash='#homework-mgmt'">
           <i class="fa-solid fa-list-check"></i> Quản lý bài tập
         </div>
-        <div class="nav-item ${currentRoute === 'admin-guest-portal' ? 'active' : ''}" onclick="window.location.hash='#admin-guest-portal'">
-          <i class="fa-solid fa-book-open"></i> Cổng khách
-        </div>
         <div class="nav-item ${currentRoute === 'trial-management' ? 'active' : ''}" onclick="window.location.hash='#trial-management'">
           <i class="fa-solid fa-wand-magic-sparkles" style="color:#16a34a;"></i> Quản lý học thử
         </div>
@@ -222,6 +239,9 @@ export function renderClassicSidebar(currentRoute) {
         <div class="nav-item ${currentRoute === 'integrations' ? 'active' : ''}" onclick="window.location.hash='#integrations'">
           <i class="fa-solid fa-plug"></i> Kết nối & Bot
         </div>
+        <div class="nav-section-title">Cổng khách</div>
+        ${guestLinks.map(({route, label, icon}) => `<a class="nav-item${currentRoute === route ? ' active' : ''}" href="#${route}">
+          <i class="fa-solid ${icon}"></i> ${label}</a>`).join('')}
       ` : `
         <div class="nav-section-title">Dành cho học sinh</div>
         <div class="nav-item ${currentRoute === 'student-dashboard' ? 'active' : ''}" onclick="window.location.hash='#student-dashboard'">

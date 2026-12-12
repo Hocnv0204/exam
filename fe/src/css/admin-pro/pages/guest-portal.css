@@ -6,7 +6,7 @@
   --gp-brand: var(--ap-accent, var(--primary-hover));
   --gp-soft: var(--ap-surface2, var(--bg-app));
   display: grid;
-  grid-template-columns: 216px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   align-items: start;
   color: var(--gp-ink);
@@ -33,19 +33,19 @@
   border-radius: var(--ap-radius-lg, var(--radius));
   box-shadow: var(--ap-shadow, var(--shadow-sm));
 }
-#admin-guest-portal :is(nav, form, fieldset, label, .gp-destination, .gp-tree, .gp-jobs, .gp-source) {
+#admin-guest-portal :is(form, fieldset, label, .gp-destination, .gp-tree, .gp-jobs, .gp-source) {
   display: grid;
   gap: 12px;
   grid-template-columns: minmax(0, 1fr);
 }
-#admin-guest-portal nav { padding: 12px; gap: 5px; }
-#admin-guest-portal nav strong {
-  color: var(--gp-muted);
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: .09em;
-  padding: 8px 12px;
+#admin-guest-portal dialog:has(.gp-levels) { width: min(760px, 94vw); }
+#admin-guest-portal .gp-levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
+#admin-guest-portal .gp-levels .gp-destination { display: contents; }
+#admin-guest-portal .gp-source + h3 { border-top: 1px solid var(--gp-line); padding-top: 16px; }
 #admin-guest-portal :is(button, a, input, select) {
   color: var(--gp-ink);
   background: var(--gp-card);
@@ -74,9 +74,7 @@
 #admin-guest-portal button:disabled { opacity: .55; cursor: wait; }
 #admin-guest-portal :is(button, a):hover { border-color: var(--gp-brand); }
 #admin-guest-portal :focus-visible { outline: 3px solid var(--gp-brand); outline-offset: 2px; }
-#admin-guest-portal nav button { justify-content: start; border-color: transparent; }
-#admin-guest-portal nav i { width: 18px; }
-#admin-guest-portal [aria-pressed="true"], #admin-guest-portal .gp-score {
+#admin-guest-portal .gp-score {
   background: var(--gp-soft);
   color: var(--gp-brand);
 }
@@ -128,18 +126,11 @@
 #admin-guest-portal form > .gp-row { justify-content: end; }
 #admin-guest-portal form p:empty { display: none; }
 #admin-guest-portal .gp-jobs > .gp-row { border-top: 1px solid var(--gp-line); padding-top: 12px; }
-@media (max-width: 1250px) {
-  #admin-guest-portal { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  #admin-guest-portal nav { display: flex; flex-wrap: wrap; }
-  #admin-guest-portal nav strong { display: none; }
-  #admin-guest-portal nav button { flex: 1 1 auto; justify-content: center; }
-}
 @media (max-width: 600px) {
-  #admin-guest-portal nav { padding: 6px; }
-  #admin-guest-portal nav button { flex-basis: 46%; padding: 6px; font-size: 13px; }
-  #admin-guest-portal nav i, #admin-guest-portal .gp-symbol { display: none; }
+  #admin-guest-portal .gp-levels { grid-template-columns: minmax(0, 1fr); }
+  #admin-guest-portal .gp-symbol { display: none; }
   #admin-guest-portal .gp-panel > .gp-row { padding: 12px; }
   #admin-guest-portal .gp-filters select { flex-basis: 44%; }
-  #admin-guest-portal .gp-filters input, #admin-guest-portal header button { flex-basis: 100%; }
+  #admin-guest-portal .gp-filters input, #admin-guest-portal header :is(a,button) { flex-basis: 100%; }
   #admin-guest-portal :is(input, select) { font-size: 16px; }
 }
