@@ -108,6 +108,16 @@ test('renderer: khối và inline đều ra SVG đồng bộ, theo currentColor'
   assert.ok(err.includes('SMILES_PARSE'))
 })
 
+test('inline SMILES: giữ nguyên nguyên tử ngoặc vuông và tách đúng các thẻ cùng dòng', () => {
+  const source = 'Ion [SMILES: C[NH3+]] và [SMILES: CC(=O)[O-]] trong dung dịch.'
+  const html = renderMarkdown(source)
+  assert.equal(count(html, /<svg/g), 2)
+  assert.ok(html.includes('data-smiles="C[NH3+]"'))
+  assert.ok(html.includes('data-smiles="CC(=O)[O-]"'))
+  assert.ok(html.endsWith(' trong dung dịch.'))
+  assert.equal(validateDiagramsInText(source).hasError, false)
+})
+
 test('kiểm tra khi lưu đề: lỗi smiles/ctct chặn lưu kèm số dòng', () => {
   const ok = validateDiagramsInText('Câu 1\n```smiles\nOc1ccccc1\n```\n```ctct\nCH3 — CH2 — OH\n```')
   assert.equal(ok.hasError, false, JSON.stringify(ok.errors))

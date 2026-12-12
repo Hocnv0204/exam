@@ -1,0 +1,238 @@
+/* Only the modal body scrolls; keep the class page at its current position. */
+html:has(body.modal-open [data-class-hw-history-token]),
+body.modal-open:has([data-class-hw-history-token]) #app :is(.app-layout, .main-content, .content-body),
+#modal-container .modal-backdrop:has([data-class-hw-history-token]),
+#modal-container .modal-content:has([data-class-hw-history-token]) {
+  overflow-y: hidden !important;
+}
+
+#modal-container .modal-body:has(> [data-class-hw-history-token]) {
+  --history-thumb: color-mix(in srgb, var(--ap-accent, #64748b) 55%, var(--ap-surface, white));
+  scrollbar-gutter: stable;
+  padding-inline-end: 10px;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  #modal-container .modal-body:has(> [data-class-hw-history-token])::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  #modal-container .modal-body:has(> [data-class-hw-history-token])::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  #modal-container .modal-body:has(> [data-class-hw-history-token])::-webkit-scrollbar-thumb {
+    background: var(--history-thumb);
+    border-radius: 999px;
+    min-height: 36px;
+  }
+  #modal-container .modal-body:has(> [data-class-hw-history-token])::-webkit-scrollbar-thumb:hover {
+    background: var(--ap-accent, #475569);
+  }
+  #modal-container .modal-body:has(> [data-class-hw-history-token])::-webkit-scrollbar-button {
+    display: none;
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  #modal-container .modal-body:has(> [data-class-hw-history-token]) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--history-thumb) transparent;
+  }
+}
+
+/* Size the embedded review against the modal, independently of the page. */
+.class-hw-review {
+  container: class-review / inline-size;
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+  isolation: isolate;
+}
+
+.class-hw-review .class-hw-review-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  margin-bottom: 14px;
+  background: var(--ap-surface, #fff);
+  border-bottom: 1px solid var(--ap-line, #e2e8f0);
+}
+
+.class-hw-review .content-body {
+  padding: 0 !important;
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.class-hw-review .class-hw-action {
+  margin: auto;
+  width: min(720px, 94vw);
+  max-height: 85dvh;
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--ap-line, #cbd5e1);
+  border-radius: 16px;
+  background: var(--ap-surface, white);
+  color: inherit;
+}
+.class-hw-review .class-hw-action::backdrop {
+  background: rgb(15 23 42 / 50%);
+}
+.class-hw-review .class-hw-action h3 { margin-bottom: 16px; }
+.class-hw-review .class-hw-action footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+.class-hw-review .class-hw-action footer button {
+  min-height: 44px;
+  width: auto;
+  padding: 8px 16px;
+}
+
+.class-hw-review .page-header,
+.class-hw-review .page-header > div,
+.class-hw-review .review-section-header,
+.class-hw-review .review-compact-summary > div {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.class-hw-review :is(.class-hw-review-toolbar, .page-header, .review-question-card) :is(button, a.btn-secondary) {
+  width: auto;
+  max-width: 100%;
+  min-height: 44px;
+  white-space: normal !important;
+}
+
+.class-hw-review #review-layout-wrapper {
+  grid-template-columns: minmax(0, 1fr) !important;
+  transition: none !important;
+}
+
+.class-hw-review #questions-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px !important;
+  gap: 16px;
+}
+
+.class-hw-review #questions-grid > div {
+  min-width: 0;
+  grid-column: auto !important;
+  grid-row: auto !important;
+}
+
+.class-hw-review #questions-grid .review-sidebar-col {
+  position: static !important;
+  max-height: none !important;
+  overflow: visible !important;
+  overscroll-behavior: auto;
+}
+
+.class-hw-review #exam-logs-container [style*="overflow-y:auto"] {
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.class-hw-review .question-nav-grid {
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)) !important;
+}
+
+.class-hw-review .nav-grid-item {
+  min-height: 44px;
+}
+
+.class-hw-review .review-question-card {
+  scroll-margin-top: 68px !important;
+  overflow-x: auto;
+}
+
+.class-hw-review .review-question-card img {
+  max-width: 100%;
+}
+
+.class-hw-review .essay-feedback-input {
+  min-width: min(100%, 220px) !important;
+}
+
+/* Keep the modal as the scroll owner, including in PDF mode. */
+.class-hw-review.review-split-mode #review-layout-wrapper {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) !important;
+  align-items: start;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  gap: 16px !important;
+}
+
+.class-hw-review.review-split-mode #review-layout-wrapper #pdf-preview-pane {
+  position: sticky !important;
+  top: 66px !important;
+  height: 52dvh !important;
+  min-width: 0;
+}
+
+.class-hw-review #pdf-preview-pane .pdf-controls-slot {
+  max-width: calc(100% - 10px);
+  overflow-x: auto;
+}
+
+.class-hw-review.review-split-mode #review-layout-wrapper #content-pane {
+  min-width: 0;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  padding-right: 0 !important;
+}
+
+.class-hw-review.review-split-mode #questions-grid {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+.class-hw-review.review-split-mode #questions-grid .review-sidebar-col {
+  order: -1;
+}
+
+@container class-review (max-width: 840px) {
+  .class-hw-review #questions-grid,
+  .class-hw-review.review-split-mode #review-layout-wrapper {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .class-hw-review #questions-grid .review-sidebar-col {
+    order: -1;
+  }
+
+  .class-hw-review.review-split-mode #review-layout-wrapper #pdf-preview-pane {
+    position: relative !important;
+    top: auto !important;
+  }
+}
+
+@container class-review (max-width: 540px) {
+  .class-hw-review .page-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .class-hw-review .page-header :is(button, a.btn-secondary) {
+    flex: 1 1 150px;
+    justify-content: center;
+  }
+
+  .class-hw-review :is(.ap-review-hero, #overview-banner-card, .review-question-card, .review-navigator-card, .review-section-header) {
+    padding: 12px !important;
+  }
+
+  .class-hw-review .badge,
+  .class-hw-review .review-question-card span[style*="white-space:nowrap"] {
+    white-space: normal !important;
+  }
+}

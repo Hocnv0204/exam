@@ -23,7 +23,7 @@ let diagramUid = 0
  * Biên dịch khối hình → HTML (API cũ, giữ nguyên hành vi cho caller hiện có).
  * @param {string} type bbt | graph | geo3d | axes3d | sphere3d | smiles | ctct
  * @param {string} code nội dung khối
- * @param {{inline?:boolean}} [opts] inline = thẻ [SMILES: ...] nằm giữa dòng chữ
+ * @param {{inline?:boolean, storeChemDiagram?:(svg:string)=>string}} [opts] inline = thẻ [SMILES: ...] nằm giữa dòng chữ
  * @returns {string} HTML
  */
 export function compileDiagramToSVG(type, code, opts = {}) {
@@ -32,7 +32,10 @@ export function compileDiagramToSVG(type, code, opts = {}) {
 
   if (CHEM_TYPES.includes(kind)) {
     const result = compileChem(kind, code, {})
-    if (result.ok) return chemWrap(result.svg, !!opts.inline)
+    if (result.ok) {
+      const html = chemWrap(result.svg, !!opts.inline)
+      return opts.storeChemDiagram ? opts.storeChemDiagram(html) : html
+    }
     return renderErrorBlock(kind, result.diagnostics.filter(d => d.severity === 'error'))
   }
 

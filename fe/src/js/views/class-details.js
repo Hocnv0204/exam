@@ -11,7 +11,7 @@ import { openClassHomeworkHistoryModal } from './class-homework-history-modal.js
 import { renderHomeworkMarkdownPreview } from '../utils/homework-markdown-preview.js'
 import { renderMath } from '../utils/exam-parser.js'
 import { downloadHomeworkPdf } from '../utils/download-helper.js'
-import { exportExamPdf } from '../utils/exam-print.js'
+import { exportExamPdf, renderPreviewSolution } from '../utils/exam-print.js'
 import { renderCurriculumTabHTML, bindCurriculumTabEvents, ensureCurriculumLoaded } from './curriculum.js'
 import { isAdminProUI } from '../ui-flag.js'
 import { mochiConfirm, mochiPrompt } from '../components/mochi-dialog.js'
@@ -3560,7 +3560,7 @@ function bindHomeworkTabEvents(classId, currentClass) {
         body.innerHTML = `${hasQuestions ? `<div class="class-homework-print-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
             <button type="button" class="btn-secondary" data-print-mode="student" style="width:auto;padding:7px 12px;font-size:13px;cursor:pointer;"><i class="fa-regular fa-file-pdf"></i> Xuất PDF đề trắng</button>
             <button type="button" class="btn-primary" data-print-mode="answer" style="width:auto;padding:7px 12px;font-size:13px;cursor:pointer;"><i class="fa-solid fa-file-pdf"></i> Xuất PDF kèm đáp án</button>
-          </div>` : ''}<div style="line-height:1.6;">${renderHomeworkMarkdownPreview(detail.questions)}</div>`
+          </div>` : ''}<div style="line-height:1.6;">${renderHomeworkMarkdownPreview(detail.questions, renderPreviewSolution)}</div>`
         renderMath(body)
         body.querySelectorAll('[data-print-mode]').forEach(printBtn => {
           printBtn.onclick = async () => {

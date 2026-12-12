@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-globalThis.window = {}
+globalThis.window = { addEventListener() {} }
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
 const { renderClassHomeworkHistory, groupWrongQuestions } = await import('../src/js/views/class-homework-history-modal.js')
 const payload = {
@@ -14,6 +14,9 @@ const payload = {
   submissionStats: { totalStudents: 2, deadline: null, averageScore: 7.5, passRate: 100 },
 }
 const submitted = renderClassHomeworkHistory(payload)
+const attempts = renderClassHomeworkHistory({ history: payload.history.map((row, i) => ({ ...row, submissionId: `attempt-${i}` })) })
+assert.deepEqual([...attempts.matchAll(/data-submission-id="([^"]+)"/g)].map(m => m[1]), ['attempt-0', 'attempt-1'])
+assert.doesNotMatch(attempts, /#assignment-review|<img src=x/)
 assert.match(submitted, /Tiến độ nộp bài: 1\/2 học sinh \(50%\)/)
 assert.match(submitted, /Đã nộp \(2\)/) // 2 lần nộp, 1 học sinh
 assert.match(submitted, /Chưa làm \(1\)/)
@@ -67,6 +70,13 @@ const malicious = renderClassHomeworkHistory({ wrongQuestionsSummary: [{ questio
 }, correctAnswer: '$<img src=x onerror=alert(3)>$', students: [{ studentName: '<script>name</script>', givenAnswer: '$<iframe src=javascript:x>$' }] }] }, 'wrong')
 assert.doesNotMatch(malicious, /<(?:img|script|svg|iframe)\b/i)
 assert.match(malicious, /&lt;img src=x onerror=alert\(1\)&gt;/)
+const chemistry = renderClassHomeworkHistory({ wrongQuestionsSummary: [{
+  questionNumber: 1, prompt: { text: '```smiles\nCC(=O)O\n```\n<svg onload="alert(1)"></svg>' },
+  correctAnswer: '[SMILES: CC(=O)[O-]]',
+}] }, 'wrong')
+assert.equal(chemistry.match(/<svg\b/g)?.length, 2)
+assert.match(chemistry, /data-smiles="CC\(=O\)\[O-\]"/)
+assert.doesNotMatch(chemistry, /<svg onload|<chem-slot-/)
 assert.match(modal, /renderMath\(element\)/)
 assert.match(modal, /shellFlex: true/)
 assert.match(modal, /overflow:hidden/)
@@ -91,6 +101,9 @@ const container = { set innerHTML(html) {
 } }
 nodes.set('modal-container', container)
 globalThis.document = {
+  documentElement: { dataset: {}, style: {}, getAttribute: () => null },
+  querySelectorAll: () => [],
+  addEventListener() {},
   body: { classList: { add() {}, remove() {} } },
   getElementById(id) {
     if (!nodes.has(id)) nodes.set(id, { addEventListener(event, handler) { events.set(id, handler) } })
@@ -135,5 +148,45 @@ assert.equal(pending[3].options.signal.aborted, true)
 pending[3].resolve({ ...payload, classHomeworks: [{ id: 'hw-c' }] })
 await flush()
 assert.equal(root, null)
+const { state } = await import('../src/js/state.js')
+state.user = { role: 'ADMIN' }
+state.token = 'fixture'
+window.location = { hash: '#class-details?classId=class-a' }
+const { renderClassicAssignmentReviewView, renderProAssignmentReviewView } = await import('../src/js/views/assignment-review.js')
+const detail = {
+  submission: { id: 'attempt-1', homeworkId: 'hw-a', studentId: 'a', homeworkTitle: 'Bài A', score: 8, maxScore: 10 },
+  student: { fullName: 'Alpha' },
+  answers: [{ id: 'answer', questions: { question_type: 'SHORT_ANSWER', question_number: 1, prompt: { text: 'Tính 1 + 1' } }, given_answer: { value: '<img src=x>' } }],
+}
+for (const render of [renderClassicAssignmentReviewView, renderProAssignmentReviewView]) {
+  const html = render(detail)
+  assert.match(html, /Alpha/)
+  assert.match(html, /Tính 1 \+ 1/)
+  assert.match(html, /&lt;img src=x&gt;/)
+  assert.doesNotMatch(html, /page-header|view-exam-logs-btn|add-bonus-btn|reopen-submission-btn|toggle-pdf-btn|download-pdf-btn/)
+  assert.match(html, /overview-banner-card/)
+  assert.match(html, /award-question-btn/)
+  assert.doesNotMatch(html, /window.location.hash|app-layout|<img src=x>/)
+}
+openClassHomeworkHistoryModal('class-a', { id: 'hw-a', title: 'Bài A' })
+pending.at(-1).resolve({ classHomeworks: [{ id: 'hw-a' }], history: [{ studentId: 'a', submissionId: 'attempt-1' }] })
+await flush()
+const pane = { scrollTop: 130 }
+const back = { focus() {} }
+const host = {}
+root.closest = () => pane
+root.contains = () => true
+root.querySelector = selector => selector === '.class-hw-detail-body' ? host : back
+globalThis.CSS = { escape: String }
+const loading = root.onclick({ target: { closest: () => ({ dataset: { submissionId: 'attempt-1' } }) } })
+const request = pending.at(-1)
+assert.equal(request.params.submissionId, 'attempt-1')
+back.onclick()
+assert.equal(request.options.signal.aborted, true)
+request.resolve(detail)
+await loading
+assert.equal(pane.scrollTop, 130)
+assert.match(root.innerHTML, /Tiến độ nộp bài/)
+assert.equal(window.location.hash, '#class-details?classId=class-a')
 api.getStudentHistory = originalApi
 console.log('Real modal mocked API: loading/error/retry, tabs/math render, replaced modal stale response and close/abort PASS')

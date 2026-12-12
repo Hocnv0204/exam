@@ -1233,6 +1233,24 @@ html:has(body.modal-open #modal-container .class-homework-preview-modal) {
   color: inherit;
 }
 
+.class-homework-preview-modal .pq-solution {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--ap-accent, #16a34a);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ap-accent, #16a34a) 9%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.class-homework-preview-modal .pq-solution-text {
+  margin-top: 8px;
+}
+
+.class-homework-preview-modal .pq-solution img {
+  max-width: 100%;
+  height: auto;
+}
+
 /* Đồ thị render trên nền SVG trắng; nhãn trục/số là HTML trong foreignObject,
    phải tối dù phần chữ câu hỏi của modal navy đang sáng. */
 #modal-container .class-homework-preview-modal .diagram-wrap svg[style*="background:#fff"] foreignObject div {
@@ -2855,6 +2873,25 @@ body.review-split-mode .page-header {
   overflow-x: auto;
   margin: 12px 0;
   -webkit-overflow-scrolling: touch;
+}
+
+/* Keep both axes of large structural formulas inside the reading area. */
+@media screen {
+  .chem-wrap:not(.chem-inline) > svg.chem-svg {
+    display: block;
+    margin-inline: auto;
+    max-height: min(48dvh, 460px);
+    overflow: hidden !important;
+  }
+
+  .chem-wrap.chem-inline {
+    max-width: calc(100% - 16px) !important;
+  }
+
+  .chem-wrap.chem-inline > svg.chem-svg {
+    display: block;
+    max-height: min(40dvh, 360px);
+  }
 }
 
 .md-table {

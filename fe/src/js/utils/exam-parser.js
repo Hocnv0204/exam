@@ -246,7 +246,7 @@ export function renderMath(container) {
  * Parses Markdown syntax into safe HTML while preserving KaTeX Math ($...$, $$...$$, \ce{...})
  */
 import { compileDiagramToSVG, validateDiagramsInText } from './diagram-renderer.js'
-import { scanDiagramFences } from './diagrams/fence.js'
+import { inlineSmilesPattern, scanDiagramFences } from './diagrams/fence.js'
 
 /**
  * Che khu vực các khối hình (```bbt / ```graph / ```geo3d / ```smiles / ```ctct) trước khi
@@ -282,7 +282,7 @@ function shieldDiagramBlocks(str) {
   return { text: out.join('\n'), tokens }
 }
 
-export function renderMarkdown(text) {
+export function renderMarkdown(text, options = {}) {
   if (!text) return ''
   let str = String(text).replace(/\r\n/g, '\n')
 
@@ -292,7 +292,7 @@ export function renderMarkdown(text) {
   str = shielded.text
   const diagramTokens = shielded.tokens
   // Thẻ inline [SMILES: ...]
-  str = str.replace(/\[SMILES:\s*([^\]]+)\]/gi, (match, smilesCode) => {
+  str = str.replace(inlineSmilesPattern(), (match, smilesCode) => {
     const placeholder = `@@DIAGRAMXTOKENX${diagramTokens.length}XTOKENXDIAGRAM@@`
     diagramTokens.push({ type: 'smiles', code: (smilesCode || '').trim(), closed: true, inline: true })
     return placeholder
@@ -408,14 +408,13 @@ export function renderMarkdown(text) {
   str = str.replace(/@@DIAGRAMXTOKENX(\d+)XTOKENXDIAGRAM@@/g, (match, index) => {
     const item = diagramTokens[Number(index)]
     if (!item) return ''
-    if (item.inline) {
-      return compileDiagramToSVG('smiles', item.code, { inline: true })
-    }
     if (!item.closed) {
       return `<div style="padding:8px 10px;font-size:12px;color:#b91c1c;border:1px solid #fecaca;border-radius:8px;background:#fef2f2;">` +
         `<strong>Lỗi khối hình "${item.type}"</strong> — khối mở ở dòng ${item.startLine} nhưng thiếu dấu \`\`\` đóng.</div>`
     }
-    return compileDiagramToSVG(item.type, item.code)
+    return compileDiagramToSVG(item.type, item.code, {
+      inline: item.inline, storeChemDiagram: options?.storeChemDiagram,
+    })
   })
 
   // 12. Restore Math blocks in reverse order

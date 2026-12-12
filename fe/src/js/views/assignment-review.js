@@ -51,9 +51,9 @@ const escapeReviewText = (value) => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#039;')
 
-export function renderClassicAssignmentReviewView() {
-  const isTrial = window.location.hash.includes('trial=true') || !state.token
-  let result = state.lastSubmissionResult
+export function renderClassicAssignmentReviewView(embeddedResult = null) {
+  const isTrial = !embeddedResult && (window.location.hash.includes('trial=true') || !state.token)
+  let result = embeddedResult || state.lastSubmissionResult
   if (!result && isTrial) {
     try {
       const cached = sessionStorage.getItem('last_trial_submission')
@@ -309,15 +309,15 @@ export function renderClassicAssignmentReviewView() {
   }
 
   return `
-    <div class="app-layout">
+    ${embeddedResult ? '' : `<div class="app-layout">
       ${renderSidebar(isTrial ? 'trial' : (state.user?.role === 'ADMIN' ? 'admin-history' : 'history'))}
       <div class="main-content">
-        ${renderNavbar(isTrial ? 'Học thử / Kết quả đánh giá' : (state.user?.role === 'ADMIN' ? 'Quản trị / Chi tiết bài nộp học sinh' : 'Nền tảng / Bảng điều khiển'))}
+        ${renderNavbar(isTrial ? 'Học thử / Kết quả đánh giá' : (state.user?.role === 'ADMIN' ? 'Quản trị / Chi tiết bài nộp học sinh' : 'Nền tảng / Bảng điều khiển'))}`}
         <div class="content-body">
-          <div class="page-header">
+          ${embeddedResult ? '' : `<div class="page-header">
             <div>
               <h1 class="page-title">${isTrial ? 'Kết quả làm bài học thử' : (state.user?.role === 'ADMIN' ? 'Xem lại bài làm của học sinh' : 'Xem lại kết quả bài tập')}</h1>
-              <p class="page-description">${sub.homeworkTitle || 'Bài tập'}</p>
+              <p class="page-description">${escapeReviewText(sub.homeworkTitle || 'Bài tập')}</p>
             </div>
             <div style="display:flex; gap:10px; align-items:center; flex-shrink:0;">
               ${state.user?.role === 'ADMIN' && sub.homeworkTitle ? `
@@ -345,7 +345,7 @@ export function renderClassicAssignmentReviewView() {
                 <i class="fa-solid fa-arrow-left"></i> ${isTrial ? 'Quay lại bài học thử' : (fromAppeals ? 'Quay lại hộp thư' : (state.user?.role === 'ADMIN' ? 'Quay lại danh sách nộp bài' : 'Quay lại lịch sử'))}
               </button>
             </div>
-          </div>
+          </div>`}
 
           <!-- Top Overview Banner -->
           <div id="overview-banner-card" class="card" style="display:flex; flex-direction:column; gap:20px; background:linear-gradient(135deg, #ffffff 0%, #f8fafc 100%); border:1px solid #e2e8f0; border-radius:16px; padding:24px;">
@@ -358,7 +358,7 @@ export function renderClassicAssignmentReviewView() {
                   </div>
                   <div>
                     <div style="font-size:14px; font-weight:800; color:#0f172a;">
-                      Học sinh: <span style="color:#0284c7;">${studentName}</span>
+                      Học sinh: <span style="color:#0284c7;">${escapeReviewText(studentName)}</span>
                     </div>
                     <div style="font-size:12px; color:#64748b; display:flex; align-items:center; gap:8px; margin-top:2px; flex-wrap:wrap;">
                       ${studentClass ? `<span><i class="fa-solid fa-graduation-cap" style="color:#0066cc;"></i> Lớp: <strong>${studentClass}</strong></span>` : ''}
@@ -550,13 +550,15 @@ export function renderClassicAssignmentReviewView() {
                   let promptObj = null
                   try {
                     const rawP = ans.questions?.prompt || ans.prompt
-                    if (typeof rawP === 'string' && rawP.startsWith('{')) {
+                    if (rawP && typeof rawP === 'object') {
+                      promptObj = rawP
+                    } else if (typeof rawP === 'string' && rawP.startsWith('{')) {
                       const parsed = JSON.parse(rawP)
                       if (parsed.isInteractive) promptObj = parsed
                     }
                   } catch (e) {}
 
-                  const qContent = ans.questions?.content || ans.content || ans.questions?.prompt || ''
+                  const qContent = String(ans.questions?.content || ans.content || promptObj?.text || ans.questions?.prompt || '')
                   const qOptions = ans.questions?.options || ans.options || null
                   const qStatements = ans.questions?.statements || ans.statements || null
                   const qExplanation = ans.questions?.explanation || ans.explanation || null
@@ -721,7 +723,7 @@ export function renderClassicAssignmentReviewView() {
                       <div style="display:flex; flex-direction:column; gap:10px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; background:${isCorrect ? '#f0fdf4' : '#fef2f2'}; border:1px solid ${isCorrect ? '#10b981' : '#ef4444'}; border-radius:10px;">
                           <div style="display:flex; align-items:center; gap:10px; font-weight:600; color:${isCorrect ? '#15803d' : '#b91c1c'}; font-size:14px;">
-                            <i class="fa-solid ${isCorrect ? 'fa-circle-check' : 'fa-circle-xmark'}"></i> Đáp án của bạn: ${givenStr}
+                            <i class="fa-solid ${isCorrect ? 'fa-circle-check' : 'fa-circle-xmark'}"></i> Đáp án của bạn: ${escapeReviewText(givenStr)}
                           </div>
                         </div>
                         ${(showSolutions && (!isCorrect || state.user?.role === 'ADMIN') && correctStr) ? `
@@ -864,7 +866,7 @@ export function renderClassicAssignmentReviewView() {
                 </div>
               </div>
 
-              <!-- Refresher / Admin Action Card -->
+              ${embeddedResult ? '' : `<!-- Refresher / Admin Action Card -->
               <div class="card" style="background:${isTrial ? 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)' : (state.user?.role === 'ADMIN' ? 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)' : '#0066cc')}; color:#ffffff; text-align:center; margin-bottom:0;">
                 <h3 style="font-family:var(--font-heading); font-size:17px; font-weight:700; margin-bottom:8px;">
                   ${isTrial ? 'Trải nghiệm thêm' : (state.user?.role === 'ADMIN' ? 'Quản lý lịch sử nộp bài' : 'Cần ôn tập thêm?')}
@@ -875,7 +877,7 @@ export function renderClassicAssignmentReviewView() {
                 <button class="btn-secondary" style="width:100%; border:none; color:${state.user?.role === 'ADMIN' ? '#0f172a' : '#0066cc'}; background:#ffffff; font-weight:700; cursor:pointer;" onclick="window.location.hash='${isTrial ? '#trial' : (state.user?.role === 'ADMIN' ? '#admin-history' : '#my-classes')}'">
                   ${isTrial ? 'Danh sách học thử' : (state.user?.role === 'ADMIN' ? 'Quay lại danh sách nộp bài' : 'Đến trang lớp học')}
                 </button>
-              </div>
+              </div>`}
             </div>
           </div>
 
@@ -898,15 +900,14 @@ export function renderClassicAssignmentReviewView() {
           ` : ''}
 
         </div>
-      </div>
-    </div>
+      ${embeddedResult ? '' : '</div></div>'}
   `
 }
 
 /** Renderer riêng cho ADMIN Pro. Dữ liệu và hook nghiệp vụ lấy nguyên vẹn từ renderer
  * classic, sau đó dựng shell/bố cục semantic riêng để tránh nhân đôi logic chấm điểm. */
-export function renderProAssignmentReviewView() {
-  const classic = renderClassicAssignmentReviewView()
+export function renderProAssignmentReviewView(embeddedResult = null) {
+  const classic = renderClassicAssignmentReviewView(embeddedResult)
   return classic
     .replace('<div class="app-layout">', '<div class="app-layout admin-dark" id="assignment-review" data-route="assignment-review" data-role="ADMIN" data-pro-layout="submission-review">')
     .replace('<div class="content-body">', '<div class="content-body ap-review-page">')
@@ -1765,13 +1766,29 @@ export function renderAssignmentReviewView() {
 
 export function bindAssignmentReviewEvents() {
   bindSidebarEvents()
-  const reviewResult = state.lastSubmissionResult || {}
+  bindReview(state.lastSubmissionResult || {})
+}
+
+export function mountSubmissionReview(host, result, context) {
+  const render = isAdminProUI() ? renderProAssignmentReviewView : renderClassicAssignmentReviewView
+  host.innerHTML = render(result)
+  bindReview(result, { ...context, host })
+}
+
+function bindReview(reviewResult, embedded = null) {
+  const scope = embedded?.host || document
+  const byId = id => embedded ? scope.querySelector(`#${CSS.escape(id)}`) : document.getElementById(id)
+  const current = () => embedded ? scope.isConnected && !embedded.signal.aborted : state.lastSubmissionResult === reviewResult
+  const dialog = (openModal, ...args) => {
+    if (!embedded) return openModal(...args)
+    if (current()) embedded.openDialog(...args)
+  }
   const sub = reviewResult.submission || reviewResult
   const isTrial = window.location.hash.includes('trial=true') || !state.token || !!sub.is_trial || !!sub.isTrial
   const reviewMaxScore = Number(sub.maxScore || sub.max_score || reviewResult.maxScore || reviewResult.max_score || 10)
   const formatScore = (value) => Number(Number(value).toFixed(2))
 
-  const reviewContainer = document.getElementById('questions-grid') || document.querySelector('.content-body')
+  const reviewContainer = byId('questions-grid') || scope.querySelector('.content-body')
   if (reviewContainer) {
     renderMath(reviewContainer)
     const reviewParams = new URLSearchParams(window.location.hash.split('?')[1] || '')
@@ -1788,17 +1805,18 @@ export function bindAssignmentReviewEvents() {
   if (appealContext) bindReviewQuestionAppeals(reviewContainer, appealContext.submissionId)
 
   // Fetch and display exam logs if user is admin
-  const logsContainer = document.getElementById('exam-logs-container')
-  const viewLogsBtn = document.getElementById('view-exam-logs-btn')
+  const logsContainer = byId('exam-logs-container')
+  const viewLogsBtn = byId('view-exam-logs-btn')
 
-  const subData = state.lastSubmissionResult?.submission || {}
-  const hwId = state.lastSubmissionResult?.homeworkId || subData.homeworkId || subData.homework_id
-  const studentId = state.lastSubmissionResult?.studentId || subData.studentId || subData.student_id || subData.student?.id
+  const subData = reviewResult.submission || {}
+  const hwId = reviewResult.homeworkId || subData.homeworkId || subData.homework_id
+  const studentId = reviewResult.studentId || subData.studentId || subData.student_id || subData.student?.id
 
   if (state.user?.role === 'ADMIN' && hwId) {
     const maxV = subData.maxViolations || subData.max_violations || subData.homework?.maxViolations || subData.homework?.max_violations || 3
     Promise.resolve().then(() => {
       api.getExamLogs(hwId, `studentId=${encodeURIComponent(studentId || '')}`).then(logs => {
+        if (embedded && !current()) return
         const studentLogs = (logs || []).filter(l => !studentId || l.student_id === studentId || l.studentId === studentId)
         
         if (logsContainer && studentLogs.length > 0) {
@@ -1843,7 +1861,7 @@ export function bindAssignmentReviewEvents() {
           viewLogsBtn.onclick = async () => {
             const { openModal } = await import('../components/modal.js')
             if (!studentLogs || studentLogs.length === 0) {
-              openModal(
+              dialog(openModal,
                 'NHẬT KÝ GIÁM SÁT VI PHẠM',
                 `<div style="text-align:center; padding:24px;">
                    <i class="fa-solid fa-circle-check" style="font-size:48px; color:#16a34a; margin-bottom:16px;"></i>
@@ -1877,7 +1895,7 @@ export function bindAssignmentReviewEvents() {
                     else if (l.action === 'LEAVE_EXAM') actionBadge = '<span style="color:#991b1b; font-weight:700;"><i class="fa-solid fa-door-open"></i> Bấm thoát phòng thi</span>'
                     else if (l.action === 'COPY') actionBadge = '<span style="color:#d97706; font-weight:600;"><i class="fa-solid fa-copy"></i> Cố gắng sao chép đề thi</span>'
                     else if (l.action === 'PASTE') actionBadge = '<span style="color:#d97706; font-weight:600;"><i class="fa-solid fa-paste"></i> Thao tác dán nội dung</span>'
-                    else actionBadge = `<span style="font-weight:600;">${l.action}</span>`
+                    else actionBadge = `<span style="font-weight:600;">${escapeReviewText(l.action)}</span>`
 
                     return `
                       <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; font-size:13px;">
@@ -1892,7 +1910,7 @@ export function bindAssignmentReviewEvents() {
                 </div>
               </div>
             `
-            openModal('Chi tiết nhật ký vi phạm', modalBody)
+            dialog(openModal, 'Chi tiết nhật ký vi phạm', modalBody)
           }
         }
       }).catch(err => console.error("Failed to fetch exam logs", err))
@@ -1902,7 +1920,7 @@ export function bindAssignmentReviewEvents() {
   // Admin Reopen Submission feature
   if (state.user?.role === 'ADMIN' && !isTrial && sub.id) {
     let awardDialogOpening = false
-    document.querySelectorAll('.award-question-btn').forEach(btn => {
+    scope.querySelectorAll('.award-question-btn').forEach(btn => {
       btn.onclick = async () => {
         if (btn.disabled || awardDialogOpening) return
         awardDialogOpening = true
@@ -1915,9 +1933,9 @@ export function bindAssignmentReviewEvents() {
           import('../components/modal.js'), import('../components/toast.js'),
         ])
         awardDialogOpening = false
-        if (window.location.hash !== reviewHash || state.lastSubmissionResult !== reviewResult) return
+        if (window.location.hash !== reviewHash || !current()) return
         let saving = false
-        openModal('Điều chỉnh kết quả câu hỏi', `
+        dialog(openModal, 'Điều chỉnh kết quả câu hỏi', `
           <div style="display:grid;gap:14px;">
             <label><input type="radio" name="question-award-mode" value="award" checked> <strong>Cộng điểm câu này</strong><br><small>Cho đủ điểm, giữ nguyên trạng thái đúng/sai và số câu đúng/sai.</small></label>
             <label><input type="radio" name="question-award-mode" value="mark_correct" ${isWrong ? '' : 'disabled'}> <strong>Chuyển câu đang sai thành đúng</strong><br><small>Cho đủ điểm và cập nhật số câu đúng/sai; không đổi đáp án.</small></label>
@@ -1928,6 +1946,11 @@ export function bindAssignmentReviewEvents() {
           btn.disabled = true
           try {
             await api.awardQuestionPoints(sub.id, answerId, { awardMode: mode })
+            if (embedded) {
+              embedded.refresh()
+              showToast('Đã cập nhật kết quả câu hỏi.', 'success')
+              return true
+            }
             try {
               const fresh = await api.getStudentHistory(`submissionId=${encodeURIComponent(sub.id)}`)
               if (!fresh || fresh.error) throw new Error('Không tải được lịch sử')
@@ -1943,6 +1966,11 @@ export function bindAssignmentReviewEvents() {
             }
             return true
           } catch (err) {
+            if (embedded) {
+              showToast('Chưa xác định được kết quả. Đang tải lại bài nộp.', 'warning')
+              embedded.refresh()
+              return true
+            }
             if (window.location.hash === reviewHash && state.lastSubmissionResult === reviewResult) {
               document.querySelectorAll('.award-question-btn').forEach(button => { button.disabled = true })
               showToast('Chưa xác định được kết quả. Vui lòng tải lại trang để kiểm tra trước khi thao tác tiếp.', 'warning')
@@ -1953,7 +1981,7 @@ export function bindAssignmentReviewEvents() {
       }
     })
 
-    document.querySelectorAll('.edit-question-answer-btn').forEach(btn => {
+    scope.querySelectorAll('.edit-question-answer-btn').forEach(btn => {
       btn.onclick = async () => {
         const answerId = btn.dataset.answerId
         const raw = [...(reviewResult.questionReview || []), ...(reviewResult.answers || [])]
@@ -1982,7 +2010,7 @@ export function bindAssignmentReviewEvents() {
             <textarea id="review-edit-question-md" spellcheck="false" style="width:100%; height:300px; font-family:'Fira Code', monospace; font-size:13px; line-height:1.6; padding:12px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box; resize:vertical;">${escapeAttr(reviewAnswerToMarkdown(ans))}</textarea>
             <div id="review-edit-question-error" style="display:none; color:#dc2626; font-size:12px; font-weight:600;"></div>
           </div>`
-        openModal(`Sửa đáp án - Câu ${ans.questions.question_number || ''}`, bodyHtml, async () => {
+        dialog(openModal, `Sửa đáp án - Câu ${ans.questions.question_number || ''}`, bodyHtml, async () => {
           const errorBox = document.getElementById('review-edit-question-error')
           const showError = message => { if (errorBox) { errorBox.textContent = message; errorBox.style.display = 'block' } return false }
           const { question, error } = buildReviewQuestionPayload(document.getElementById('review-edit-question-md')?.value, ans)
@@ -1995,6 +2023,10 @@ export function bindAssignmentReviewEvents() {
             } else {
               const skipped = regrade.skippedManualAward ? `, giữ nguyên ${regrade.skippedManualAward} câu đã cộng điểm thủ công` : ''
               showToast(`Đã cập nhật câu hỏi; chấm lại ${regrade.answersUpdated || 0} bài làm${skipped}.`, 'success')
+            }
+            if (embedded) {
+              embedded.refresh()
+              return true
             }
             try {
               const fresh = await api.getStudentHistory(`submissionId=${sub.id}`)
@@ -2009,22 +2041,23 @@ export function bindAssignmentReviewEvents() {
       }
     })
 
-    document.querySelectorAll('.grade-essay-btn').forEach(btn => {
+    scope.querySelectorAll('.grade-essay-btn').forEach(btn => {
       btn.onclick = async () => {
         if (btn.disabled) return
         const answerId = btn.dataset.answerId
-        const scoreInput = document.querySelector(`.essay-score-input[data-answer-id="${answerId}"]`)
-        const feedbackInput = document.querySelector(`.essay-feedback-input[data-answer-id="${answerId}"]`)
+        const scoreInput = scope.querySelector(`.essay-score-input[data-answer-id="${answerId}"]`)
+        const feedbackInput = scope.querySelector(`.essay-feedback-input[data-answer-id="${answerId}"]`)
         btn.disabled = true
         try {
           const result = await api.gradeEssay(sub.id, answerId, Number(scoreInput?.value || 0), feedbackInput?.value || '')
           const answer = (reviewResult.answers || []).find(a => a.id === answerId)
           if (answer) { answer.score_earned = result.scoreEarned; answer.scoreEarned = result.scoreEarned; answer.teacherFeedback = result.feedback; answer.gradingStatus = result.gradingStatus }
-          const badge = document.querySelector(`[data-score-badge="${answerId}"]`)
+          const badge = scope.querySelector(`[data-score-badge="${answerId}"]`)
           if (badge) badge.innerHTML = `<i class="fa-solid fa-check"></i> ${formatScore(result.scoreEarned)} điểm`
           btn.textContent = 'Đã lưu'
           btn.disabled = false
           import('../components/toast.js').then(({ showToast }) => showToast('Đã lưu điểm và nhận xét tự luận.', 'success'))
+          embedded?.refresh()
         } catch (err) {
           btn.disabled = false
           import('../components/toast.js').then(({ showToast }) => showToast(err.message || 'Không thể lưu chấm tự luận.', 'error'))
@@ -2034,8 +2067,8 @@ export function bindAssignmentReviewEvents() {
   }
 
   // Admin Reopen Submission feature
-  const reopenBtn = document.getElementById('reopen-submission-btn')
-  if (reopenBtn && state.user?.role === 'ADMIN' && state.lastSubmissionResult?.submission) {
+  const reopenBtn = byId('reopen-submission-btn')
+  if (reopenBtn && state.user?.role === 'ADMIN' && reviewResult.submission) {
     reopenBtn.onclick = () => {
       import('../components/modal.js').then(({ openModal }) => {
         const bodyHtml = `
@@ -2056,11 +2089,9 @@ export function bindAssignmentReviewEvents() {
             </div>
           </div>
         `
-        openModal('Khôi phục bài thi', bodyHtml, async () => {
+        dialog(openModal, 'Khôi phục bài thi', bodyHtml, async () => {
           const resetTimer = document.getElementById('reopen-reset-timer')?.checked || false
           const resetAnswers = document.getElementById('reopen-reset-answers')?.checked || false
-          const hwId = state.lastSubmissionResult.submission.homeworkId || state.lastSubmissionResult.homeworkId
-          const studentId = state.lastSubmissionResult.studentId
           
           if (!hwId || !studentId) {
              import('../components/toast.js').then(({ showToast }) => showToast('Không tìm thấy thông tin bài thi.', 'error'))
@@ -2071,6 +2102,10 @@ export function bindAssignmentReviewEvents() {
               // api đã được import tĩnh ở đầu module.
              await api.reopenSubmission(hwId, studentId, resetTimer, resetAnswers)
              import('../components/toast.js').then(({ showToast }) => showToast('Đã khôi phục bài thi thành công.', 'success'))
+             if (embedded) {
+               embedded.refresh({ list: true })
+               return true
+             }
              setTimeout(() => {
                 window.location.hash = '#admin-history'
              }, 1000)
@@ -2084,12 +2119,12 @@ export function bindAssignmentReviewEvents() {
   }
 
   // Admin Add Bonus Score feature
-  const addBonusBtn = document.getElementById('add-bonus-btn')
-  if (addBonusBtn && state.user?.role === 'ADMIN' && state.lastSubmissionResult?.submission) {
+  const addBonusBtn = byId('add-bonus-btn')
+  if (addBonusBtn && state.user?.role === 'ADMIN' && reviewResult.submission) {
     addBonusBtn.onclick = () => {
       import('../components/modal.js').then(({ openModal }) => {
-        const currentBonus = Number(state.lastSubmissionResult.submission?.bonus_score || 0)
-        const currentMax = Number(state.lastSubmissionResult.submission?.maxScore || sub.maxScore || 10)
+        const currentBonus = Number(sub.bonus_score || 0)
+        const currentMax = Number(sub.maxScore || 10)
         const bodyHtml = `
           <div style="display:flex; flex-direction:column; gap:16px;">
             <p style="font-size:14px; color:#475569; margin:0; line-height:1.5;">
@@ -2117,7 +2152,7 @@ export function bindAssignmentReviewEvents() {
             </div>
           </div>
         `
-        openModal('Cộng điểm cho bài làm', bodyHtml, async () => {
+        dialog(openModal, 'Cộng điểm cho bài làm', bodyHtml, async () => {
           const inputEl = document.getElementById('bonus-score-input')
           const bonusVal = Number(inputEl?.value ?? 0)
           if (Number.isNaN(bonusVal) || bonusVal < 0) {
@@ -2125,12 +2160,7 @@ export function bindAssignmentReviewEvents() {
             return false
           }
 
-          const hwId = state.lastSubmissionResult.submission.homeworkId
-            || state.lastSubmissionResult.homeworkId
-            || state.lastSubmissionResult.submission.homework_id
-          const sId = state.lastSubmissionResult.studentId
-            || state.lastSubmissionResult.submission.studentId
-            || state.lastSubmissionResult.submission.student_id
+          const sId = studentId
 
           if (!hwId || !sId) {
             import('../components/toast.js').then(({ showToast }) => showToast('Không tìm thấy thông tin bài làm.', 'error'))
@@ -2139,7 +2169,11 @@ export function bindAssignmentReviewEvents() {
 
           try {
               // api đã được import tĩnh ở đầu module.
-            const res = await api.setBonus({ homeworkId: hwId, studentId: sId, bonus: bonusVal })
+            await api.setBonus({ homeworkId: hwId, studentId: sId, bonus: bonusVal })
+            if (embedded) {
+              embedded.refresh()
+              return true
+            }
 
             // Update state so UI stays in sync without full reload
             if (state.lastSubmissionResult.submission) {
@@ -2176,22 +2210,25 @@ export function bindAssignmentReviewEvents() {
   const cleanupSplitMode = () => {
     document.body.classList.remove('review-split-mode')
   }
-  window.addEventListener('hashchange', cleanupSplitMode, { once: true })
+  if (!embedded) window.addEventListener('hashchange', cleanupSplitMode, { once: true })
 
   // Question navigator click-to-scroll & active question highlighting
-  const navItems = document.querySelectorAll('.nav-grid-item')
-  const questionCards = document.querySelectorAll('.review-question-card')
+  const navItems = scope.querySelectorAll('.nav-grid-item')
+  const questionCards = scope.querySelectorAll('.review-question-card')
 
   navItems.forEach(item => {
     item.addEventListener('click', () => {
       const targetId = item.getAttribute('data-target-id')
       const qNum = item.getAttribute('data-qnum')
-      const target = (targetId && document.getElementById(targetId)) ||
-        (qNum && document.getElementById(`review-question-${qNum}`)) ||
-        (qNum && document.querySelector(`[data-legacy-id="review-question-${qNum}"]`))
+      const target = (targetId && byId(targetId)) ||
+        (qNum && byId(`review-question-${qNum}`)) ||
+        (qNum && scope.querySelector(`[data-legacy-id="review-question-${qNum}"]`))
       if (target) {
         const contentPane = target.closest('#content-pane')
-        if (contentPane && wrapper?.classList.contains('split-review-active')) {
+        if (embedded) {
+          const pane = scope.closest('.modal-body')
+          pane.scrollTop += target.getBoundingClientRect().top - pane.getBoundingClientRect().top - 70
+        } else if (contentPane && wrapper?.classList.contains('split-review-active')) {
           const cRect = contentPane.getBoundingClientRect()
           const tRect = target.getBoundingClientRect()
           const topOffset = tRect.top - cRect.top + contentPane.scrollTop
@@ -2246,7 +2283,7 @@ export function bindAssignmentReviewEvents() {
           const legacyId = entry.target.getAttribute('data-legacy-id')
           const matchingNav = navMap.get(cardId) || 
             (legacyId ? navMap.get(legacyId) : null) ||
-            document.querySelector(`.nav-grid-item[data-target-id="${cardId}"]`)
+            scope.querySelector(`.nav-grid-item[data-target-id="${cardId}"]`)
           if (matchingNav) {
             navItems.forEach(ni => ni.classList.remove('active-nav-question'))
             matchingNav.classList.add('active-nav-question')
@@ -2254,23 +2291,25 @@ export function bindAssignmentReviewEvents() {
         }
       })
     }, {
-      root: null,
+      root: embedded ? scope.closest('.modal-body') : null,
       rootMargin: '-84px 0px -65% 0px',
       threshold: 0
     })
 
     questionCards.forEach(card => observer.observe(card))
+    embedded?.signal.addEventListener('abort', () => observer.disconnect(), { once: true })
   }
 
-  const togglePdfBtn = document.getElementById('toggle-pdf-btn')
-  const downloadPdfBtn = document.getElementById('download-pdf-btn')
-  const pdfPane = document.getElementById('pdf-preview-pane')
-  const pdfCanvasContainer = document.getElementById('pdf-canvas-container')
-  const wrapper = document.getElementById('review-layout-wrapper')
-  const overviewBanner = document.getElementById('overview-banner-card')
+  const togglePdfBtn = byId('toggle-pdf-btn')
+  const downloadPdfBtn = byId('download-pdf-btn')
+  const pdfPane = byId('pdf-preview-pane')
+  const pdfCanvasContainer = byId('pdf-canvas-container')
+  const wrapper = byId('review-layout-wrapper')
+  const overviewBanner = byId('overview-banner-card')
+  const splitRoot = embedded ? scope.closest('.class-hw-review') : document.body
 
   if (togglePdfBtn && pdfPane && wrapper) {
-    const rawPdfUrl = state.lastSubmissionResult?.submission?.pdfUrl || state.lastSubmissionResult?.pdfUrl || ''
+    const rawPdfUrl = subData.pdfUrl || reviewResult.pdfUrl || ''
     const pdfUrl = rawPdfUrl.replace(/https?:\/\/kong:8000/g, import.meta.env?.VITE_SUPABASE_URL || 'http://localhost:54321')
 
     togglePdfBtn.onclick = () => {
@@ -2278,7 +2317,7 @@ export function bindAssignmentReviewEvents() {
       if (!isSplitActive) {
         // Activate split review mode with 2 independent scroll areas
         wrapper.classList.add('split-review-active')
-        document.body.classList.add('review-split-mode')
+        splitRoot.classList.add('review-split-mode')
         pdfPane.style.display = 'flex'
         const targetContainer = pdfCanvasContainer || pdfPane
         renderPdfViewer(targetContainer, pdfUrl)
@@ -2290,7 +2329,7 @@ export function bindAssignmentReviewEvents() {
       } else {
         // Deactivate split review mode, restore full page
         wrapper.classList.remove('split-review-active')
-        document.body.classList.remove('review-split-mode')
+        splitRoot.classList.remove('review-split-mode')
         pdfPane.style.display = 'none'
         if (pdfCanvasContainer) pdfCanvasContainer.innerHTML = ''
         else pdfPane.innerHTML = ''

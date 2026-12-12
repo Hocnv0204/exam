@@ -249,19 +249,27 @@ function renderTfTableHtml(q, mode) {
   }).join('')}</tbody></table>`
 }
 
-function renderSolutionHtml(q) {
+export function renderPreviewSolution(question) {
+  const [q] = normalizePrintQuestions([question])
+  const tolerance = question.answerKey?.sa_tolerance
+  return renderSolutionHtml(q, { preview: true, tolerance })
+}
+
+function renderSolutionHtml(q, { preview = false, tolerance } = {}) {
   let keyText
   if (q.type === 'TRUE_FALSE') {
     const tf = q.answer?.tf
     keyText = tf && q.statements.length
       ? q.statements.map(s => `${escapeHtml(s.id)}) ${tf[s.id] === true ? 'Đúng' : tf[s.id] === false ? 'Sai' : '—'}`).join('; ')
       : '—'
-  } else if (q.type === 'ESSAY') {
+  } else if (q.type === 'ESSAY' || (preview && q.type === 'SHORT_ANSWER')) {
     keyText = q.answer?.sa ? renderMarkdown(q.answer.sa) : '—'
   } else {
     keyText = escapeHtml(answerSummary(q))
   }
-  return `<div class="pq-solution"><div class="pq-solution-key"><strong>Đáp án:</strong> ${keyText}</div>${
+  const margin = preview && q.type === 'SHORT_ANSWER' && Number(tolerance) > 0
+    ? ` <span>(Dung sai: ±${escapeHtml(tolerance)})</span>` : ''
+  return `<div class="pq-solution"><div class="pq-solution-key"><strong>Đáp án:</strong> ${keyText}${margin}</div>${
     q.explanation ? `<div class="pq-solution-text"><strong>Lời giải:</strong> ${renderMarkdown(q.explanation)}</div>` : ''
   }</div>`
 }

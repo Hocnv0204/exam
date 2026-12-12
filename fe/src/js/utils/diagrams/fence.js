@@ -62,12 +62,12 @@ export function scanDiagramFences(text) {
   return { blocks, unclosed }
 }
 
-/**
- * Tìm các thẻ inline [SMILES: ...]
- */
+// Bracket atoms (e.g. [NH3+], [O-]) belong to the molecule, not the outer tag.
+export const inlineSmilesPattern = () => /\[SMILES:[ \t]*((?:[^\[\]\r\n]|\[[^\[\]\r\n]+\])+)\]/gi
+
 export function scanInlineSmiles(text) {
   const out = []
-  const re = /\[SMILES:\s*([^\]]+)\]/gi
+  const re = inlineSmilesPattern()
   let m
   const src = String(text == null ? '' : text)
   while ((m = re.exec(src)) !== null) {

@@ -2,6 +2,22 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { renderHomeworkMarkdownPreview } from '../src/js/utils/homework-markdown-preview.js'
+import { renderPreviewSolution } from '../src/js/utils/exam-print.js'
+
+test('popup admin hiện đáp án và lời giải Markdown ngay dưới từng câu', () => {
+  const html = renderHomeworkMarkdownPreview([
+    { question_type: 'MULTIPLE_CHOICE', answerKey: { mc_answer: 'B', explanation: '**Giải thích**' } },
+    { question_type: 'TRUE_FALSE', statements: ['Một', 'Hai'], answerKey: { tf_answers: [true, false] } },
+    { question_type: 'SHORT_ANSWER', answerKey: { sa_answer: 0, sa_tolerance: 0.1 } },
+    { question_type: 'ESSAY', answerKey: { sa_answer: '**Bài mẫu**', explanation: '```smiles\nCCO\n```' } },
+  ], renderPreviewSolution)
+  assert.match(html, /Đáp án:<\/strong> B/)
+  assert.match(html, /<strong>Giải thích<\/strong>/)
+  assert.match(html, /a\) Đúng; b\) Sai/)
+  assert.match(html, /Đáp án:<\/strong> 0 .*Dung sai: ±0\.1/)
+  assert.match(html, /<strong>Bài mẫu<\/strong>/)
+  assert.match(html, /data-smiles="CCO"/)
+})
 
 test('preview hiển thị đề Markdown và lựa chọn nhưng không hiển thị đáp án', () => {
   const html = renderHomeworkMarkdownPreview([{

@@ -24,11 +24,11 @@ export function parsePrompt(raw, fallback) {
 
 export const safeImage = url => typeof url === 'string' && /^(https?:\/\/|data:image\/(?:png|jpeg|gif|webp);base64,)/i.test(url) ? escapeHtml(url) : ''
 
-export function renderHomeworkMarkdownPreview(questions) {
+export function renderHomeworkMarkdownPreview(questions, renderSolution = null) {
   if (!Array.isArray(questions) || !questions.length) return '<p>Đề bài này chưa có nội dung Markdown để xem trước.</p>'
   return questions.map((q, index) => {
     const prompt = parsePrompt(q.prompt, q.content)
-    const type = q.question_type || q.questionType
+    const type = q.question_type || q.questionType || prompt.questionType
     const options = type === 'TRUE_FALSE'
       ? (Array.isArray(q.statements) && q.statements.length ? q.statements : (Array.isArray(prompt.statements) && prompt.statements.length ? prompt.statements : prompt.options))
       : (Array.isArray(prompt.options) && prompt.options.length ? prompt.options : q.options)
@@ -40,10 +40,11 @@ export function renderHomeworkMarkdownPreview(questions) {
       <div class="interactive-q-prompt">${content || '<em>Chưa có nội dung câu hỏi.</em>'}</div>
       ${image ? `<img src="${image}" alt="Hình minh họa câu hỏi" style="max-width:100%;max-height:420px;object-fit:contain;display:block;margin:10px 0;">` : ''}
       ${Array.isArray(options) && options.length ? `<div style="display:grid;gap:8px;margin-top:10px;">${options.map((opt, i) => {
-        const text = typeof opt === 'string' ? opt : (opt?.text || '')
-        const label = typeof opt === 'object' && opt !== null ? (opt.id || opt.key || String.fromCharCode(65 + i)) : String.fromCharCode(65 + i)
+        const text = typeof opt === 'string' ? opt : (opt?.text || opt?.content || '')
+        const label = opt?.id || opt?.key || opt?.label || String.fromCharCode((type === 'TRUE_FALSE' ? 97 : 65) + i)
         return `<div style="padding:8px 12px;border:1px solid #e2e8f0;border-radius:8px;"><strong>${escapeHtml(label)}.</strong> ${renderMarkdown(text)}</div>`
       }).join('')}</div>` : ''}
+      ${renderSolution ? renderSolution(q) : ''}
     </article>`
   }).join('')
 }
