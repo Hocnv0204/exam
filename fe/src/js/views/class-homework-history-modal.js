@@ -141,23 +141,6 @@ function typeName(question) {
   return typeof tag === 'string' && tag.trim() ? tag.normalize('NFC').trim().replace(/\s+/g, ' ') : 'Chưa phân loại'
 }
 
-export function groupWrongQuestions(questions) {
-  const groups = new Map()
-  const seen = new Set()
-  questions.forEach(q => {
-    const identity = q.questionId || `number:${q.questionNumber}`
-    if (seen.has(identity)) return
-    seen.add(identity)
-    const name = typeName(q)
-    const key = name.toLocaleLowerCase('vi-VN')
-    if (!groups.has(key)) groups.set(key, { name, questionCount: 0, failedAttempts: 0 })
-    const group = groups.get(key)
-    group.questionCount++
-    group.failedAttempts += Number(q.totalFailed ?? (Number(q.wrongCount || 0) + Number(q.unansweredCount || 0))) || 0
-  })
-  return [...groups.values()]
-}
-
 function renderWrongQuestion(q, totalAttempts) {
   const prompt = parsePrompt(q.prompt)
   const options = Array.isArray(prompt.options) && prompt.options.length ? prompt.options : Array.isArray(prompt.statements) ? prompt.statements : []
@@ -177,7 +160,16 @@ function renderWrongQuestion(q, totalAttempts) {
     <div class="class-hw-correct"><strong>Đáp án đúng:</strong> ${q.correctAnswer && q.correctAnswer !== 'N/A' ? safeMarkdown(q.correctAnswer) : 'Chưa có dữ liệu đáp án'}${tf ? '<div style="font-size:12px;">Đ = Đúng · S = Sai · − = chưa có đáp án</div>' : ''}</div>
     <div style="color:#b91c1c;font-size:14px;margin-top:12px;"><strong>${numberText(q.wrongCount)} lượt trả lời sai · ${numberText(q.unansweredCount)} lượt bỏ trống</strong></div>
     <div style="font-size:13px;color:#64748b;margin-top:6px;">Tổng lượt chưa đúng: ${numberText(q.totalFailed ?? (Number(q.wrongCount || 0) + Number(q.unansweredCount || 0)))}${distinct ? ` · ${distinct} học sinh có lượt chưa đúng` : ''}. Tổng lượt đã nộp của bài: ${numberText(q.totalSubmittedAttempts ?? totalAttempts)}.</div>
-    ${students.length ? `<details style="margin-top:12px;"><summary style="cursor:pointer;color:#0369a1;">Xem câu trả lời của các lượt chưa đúng (${students.length})</summary><div class="class-hw-student-answers"><div class="class-hw-student-answer-head"><span>Học sinh</span><span>Câu trả lời</span></div>${students.map(s => `<div class="class-hw-student-answer"><div class="class-hw-student-answer-person"><strong>${escapeHtml(s.studentName || 'Học sinh')}</strong>${s.submittedAt ? `<div style="font-size:12px;color:#64748b;">Nộp: ${dateText(s.submittedAt)}</div>` : ''}</div><div class="class-hw-student-answer-value">${s.isUnanswered ? 'Bỏ trống' : safeMarkdown(s.givenAnswer ?? 'Chưa có dữ liệu')}</div></div>`).join('')}</div></details>` : ''}
+    ${students.length ? `<details open style="margin-top:12px;">
+      <summary style="cursor:pointer;color:#0369a1;">Danh sách lượt chưa đúng (${students.length})</summary>
+      <div class="class-hw-student-answers">
+        <div class="class-hw-student-answer-head"><span>Học sinh</span><span>Câu trả lời</span></div>
+        ${students.map(s => `<div class="class-hw-student-answer">
+          <div class="class-hw-student-answer-person"><strong>${escapeHtml(s.studentName || 'Học sinh')}</strong>${s.submittedAt ? `<div style="font-size:12px;color:#64748b;">Nộp: ${dateText(s.submittedAt)}</div>` : ''}</div>
+          <div class="class-hw-student-answer-value">${s.isUnanswered ? 'Bỏ trống' : safeMarkdown(s.givenAnswer ?? 'Chưa có dữ liệu')}</div>
+        </div>`).join('')}
+      </div>
+    </details>` : ''}
     ${prompt.explanation ? `<details style="margin-top:12px;"><summary style="cursor:pointer;">Lời giải</summary><div class="class-hw-question-content">${safeMarkdown(prompt.explanation)}</div></details>` : ''}
   </article>`
 }
@@ -250,8 +242,7 @@ export function renderClassicClassHomeworkHistory(data, tab = 'submitted', optio
         <tbody>${missing.length ? missing.map(st => `<tr><td><strong>${escapeHtml(st.fullName || st.studentName)}</strong></td><td>${escapeHtml(st.username)}</td><td style="color:#c2410c;">${stats.isOverdue ? 'Quá hạn' : 'Chưa làm'}</td></tr>`).join('') : '<tr><td colspan="3" style="text-align:center;padding:32px;color:#16a34a;">Không có học sinh chưa làm bài.</td></tr>'}</tbody>
       </table></div>
     ` : `
-      <p style="font-size:13px;color:#475569;line-height:1.6;">Thống kê theo lượt nộp, không phải số học sinh: một học sinh nộp nhiều lần được tính nhiều lượt. “1 lượt trả lời sai · 0 lượt bỏ trống” nghĩa là có 1 lượt đã trả lời nhưng chưa đúng, không có lượt bỏ trống. Các câu trả lời bên dưới chỉ gồm lượt chưa đúng (sai hoặc bỏ trống); không suy ra số lượt đúng từ dữ liệu này.</p>
-      ${wrong.length ? `<section style="margin-bottom:20px;"><h4>Phân tích theo Dạng bài</h4><p style="font-size:13px;color:#64748b;">Số câu là số câu riêng biệt có lượt chưa đúng; lượt chưa đúng tính một lần cho mỗi cặp câu hỏi / lượt nộp, gồm cả bỏ trống. Không có metadata: Chưa phân loại.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;">${groupWrongQuestions(wrong).map(g => `<div style="padding:14px;background:#eff6ff;border-radius:10px;min-width:0;overflow-wrap:anywhere;"><strong>${escapeHtml(g.name)}</strong><div>${g.questionCount} câu có lỗi · ${g.failedAttempts} lượt chưa đúng</div></div>`).join('')}</div></section><div style="display:grid;grid-template-columns:minmax(0,1fr);gap:18px;">${wrong.map(q => renderWrongQuestion(q, history.length)).join('')}</div>` : '<div style="text-align:center;padding:32px;color:#16a34a;">Chưa ghi nhận câu sai nào.</div>'}
+      ${wrong.length ? `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:18px;">${wrong.map(q => renderWrongQuestion(q, history.length)).join('')}</div>` : '<div style="text-align:center;padding:32px;color:#16a34a;">Chưa ghi nhận câu sai nào.</div>'}
     `}
   `
 }

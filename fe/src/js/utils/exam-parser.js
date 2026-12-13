@@ -417,9 +417,11 @@ export function renderMarkdown(text, options = {}) {
     })
   })
 
-  // 12. Restore Math blocks in reverse order
+  // Math is text for KaTeX. A raw inequality such as $0<x$ otherwise
+  // consumes the following closing tag when the browser parses the HTML.
   for (let i = mathTokens.length - 1; i >= 0; i--) {
-    str = str.replace(`@@MATHXTOKENX${i}XTOKENXMATH@@`, mathTokens[i])
+    const math = options.escapeMath ? options.escapeMath(mathTokens[i]) : mathTokens[i]
+    str = str.replace(`@@MATHXTOKENX${i}XTOKENXMATH@@`, () => math)
   }
 
   return str

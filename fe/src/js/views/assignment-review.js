@@ -52,6 +52,7 @@ const escapeReviewText = (value) => String(value ?? '')
   .replace(/"/g, '&quot;').replace(/'/g, '&#039;')
 
 export function renderClassicAssignmentReviewView(embeddedResult = null) {
+  const renderReviewMarkdown = text => renderMarkdown(text, { escapeMath: escapeReviewText })
   const isTrial = !embeddedResult && (window.location.hash.includes('trial=true') || !state.token)
   let result = embeddedResult || state.lastSubmissionResult
   if (!result && isTrial) {
@@ -268,6 +269,15 @@ export function renderClassicAssignmentReviewView(embeddedResult = null) {
     const isCorrect = ans.is_correct !== undefined ? ans.is_correct : ans.isCorrect
     const scoreEarned = ans.score_earned !== undefined ? ans.score_earned : (ans.scoreEarned || 0)
 
+    if (embeddedResult) {
+      const pending = ans.questions.question_type === 'ESSAY' && ans.gradingStatus !== 'MANUALLY_GRADED'
+      const status = pending ? 'pending' : isCorrect ? 'correct' : scoreEarned > 0 ? 'partial' : 'wrong'
+      const section = mapTypes[ans.questions.question_type] || 'Khác'
+      const title = `${section} · Câu ${displayNum} · ${mapLabels[status]}`
+      return `<button type="button" class="nav-grid-item" data-result="${status}" data-target-id="${anchorId}"
+        aria-label="${title}" title="${title}">${displayNum}</button>`
+    }
+
     let navBg = '#fee2e2'
     let navColor = '#dc2626'
     let navBorder = '#ef4444'
@@ -290,6 +300,26 @@ export function renderClassicAssignmentReviewView(embeddedResult = null) {
         width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; cursor: pointer; user-select: none; transition: transform 0.15s;
       " title="Xem câu ${displayNum}">${displayNum}</div>
     `
+  }
+
+  const mapLabels = { correct: 'Đúng', partial: 'Đúng một phần', wrong: 'Sai', pending: 'Chờ chấm' }
+  const mapTypes = { MULTIPLE_CHOICE: 'Trắc nghiệm', TRUE_FALSE: 'Đúng / Sai', SHORT_ANSWER: 'Trả lời ngắn', ESSAY: 'Tự luận' }
+  const renderPopupMap = () => {
+    const groups = new Map()
+    for (const ans of sortedAnswers) {
+      const type = ans.questions.question_type
+      if (!groups.has(type)) groups.set(type, [])
+      groups.get(type).push(ans)
+    }
+    return `<nav class="hw-question-map" aria-label="Sơ đồ câu hỏi">
+      <div class="hw-map-heading"><strong>Sơ đồ câu hỏi</strong><span>${totalQuestions} câu</span></div>
+      <div class="hw-map-items">${[...groups].map(([type, rows]) => `
+        ${groups.size > 1 ? `<strong>${mapTypes[type] || 'Khác'}</strong>` : ''}
+        ${rows.map(renderNavButton).join('')}`).join('')}</div>
+      <div class="hw-map-legend">${Object.entries(mapLabels)
+        .filter(([key]) => key !== 'pending' || sortedAnswers.some(a => a.questions.question_type === 'ESSAY' && a.gradingStatus !== 'MANUALLY_GRADED'))
+        .map(([key, label]) => `<span data-result="${key}">${label}</span>`).join('')}</div>
+    </nav>`
   }
 
   const renderNavSection = (qType, title, count) => {
@@ -481,6 +511,7 @@ export function renderClassicAssignmentReviewView(embeddedResult = null) {
               </div>
 
               <div id="questions-grid" class="grid-3">
+            ${embeddedResult ? renderPopupMap() : ''}
             <div style="grid-column: span 2; display:flex; flex-direction:column; gap:16px;">
               ${(() => {
                 let currentSectionType = null
@@ -639,7 +670,7 @@ export function renderClassicAssignmentReviewView(embeddedResult = null) {
                         <div style="display:flex; flex-direction:column; gap:6px; padding:12px; background:${isStmtCorrect ? '#f0fdf4' : '#fef2f2'}; border:1.5px solid ${isStmtCorrect ? '#10b981' : '#ef4444'}; border-radius:8px; font-size:13px; transition:all 0.2s ease;">
                           ${stmtText ? `
                             <div style="font-size:14px; color:#1e293b; line-height:1.5; margin-bottom:4px;">
-                              <strong style="color:#0284c7;">${sub})</strong> ${renderMarkdown(stmtText)}
+                              <strong style="color:#0284c7;">${sub})</strong> ${renderReviewMarkdown(stmtText)}
                             </div>
                           ` : `
                             <div style="font-weight:700; color:#334155;">Ý ${sub.toUpperCase()}:</div>
@@ -710,7 +741,7 @@ export function renderClassicAssignmentReviewView(embeddedResult = null) {
                                 <span style="width:28px; height:28px; border-radius:50%; background:${isChosen ? (isCorrect ? '#10b981' : '#ef4444') : (isRight && (state.user?.role === 'ADMIN' || showSolutions) ? '#10b981' : '#f1f5f9')}; color:${(isChosen || (isRight && (state.user?.role === 'ADMIN' || showSolutions))) ? '#ffffff' : '#334155'}; font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
                                   ${optKey}
                                 </span>
-                                <div style="font-size:14px; color:#1e293b; line-height:1.5;">${renderMarkdown(opt.text || '')}</div>
+                                <div style="font-size:14px; color:#1e293b; line-height:1.5;">${renderReviewMarkdown(opt.text || '')}</div>
                               </div>
                               ${badge}
                             </div>
@@ -729,7 +760,7 @@ export function renderClassicAssignmentReviewView(embeddedResult = null) {
                         ${(showSolutions && (!isCorrect || state.user?.role === 'ADMIN') && correctStr) ? `
                           <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; background:#f0fdf4; border:1px solid #10b981; border-radius:10px;">
                             <div style="display:flex; align-items:center; gap:10px; font-weight:600; color:#15803d; font-size:14px;">
-                              <i class="fa-solid fa-circle-check"></i> Đáp án đúng: ${correctStr}
+                              <i class="fa-solid fa-circle-check"></i> Đáp án đúng: ${escapeReviewText(correctStr)}
                             </div>
                           </div>
                         ` : ''}
@@ -745,7 +776,7 @@ export function renderClassicAssignmentReviewView(embeddedResult = null) {
                         <div style="font-weight:700; color:#1d4ed8; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
                           <i class="fa-solid fa-lightbulb" style="color:#eab308;"></i> Lời giải chi tiết:
                         </div>
-                        <div class="explanation-content explanation-text" style="color:#1e293b; line-height:1.6;">${renderMarkdown(explanationContent)}</div>
+                        <div class="explanation-content explanation-text" style="color:#1e293b; line-height:1.6;">${renderReviewMarkdown(explanationContent)}</div>
                       </div>
                     `
                   }
@@ -806,7 +837,7 @@ export function renderClassicAssignmentReviewView(embeddedResult = null) {
 
                       ${promptObj ? `
                         <div class="interactive-prompt-text" style="font-size:15px; font-weight:600; color:#0f172a; line-height:1.6; margin-bottom:12px;">
-                          ${renderMarkdown(promptObj.text || `Câu hỏi số ${qNum}`)}
+                          ${renderReviewMarkdown(promptObj.text || `Câu hỏi số ${qNum}`)}
                         </div>
                         ${promptObj.imageUrl ? `
                           <div style="text-align:center; margin-bottom:14px;">
@@ -815,7 +846,7 @@ export function renderClassicAssignmentReviewView(embeddedResult = null) {
                         ` : ''}
                       ` : (!isGenericPlaceholder ? `
                         <div class="question-prompt-text" style="font-size:15px; color:#0f172a; line-height:1.6; margin-bottom:14px;">
-                          ${renderMarkdown(qContent)}
+                          ${renderReviewMarkdown(qContent)}
                         </div>
                       ` : `
                         <div style="font-size:15px; font-weight:600; color:#0f172a; margin-bottom:12px;">
@@ -834,7 +865,7 @@ export function renderClassicAssignmentReviewView(embeddedResult = null) {
             </div>
 
             <!-- Right Column: Question Navigator (Sticky sidebar follows user scroll) -->
-            <div class="review-sidebar-col">
+            ${embeddedResult ? '' : `<div class="review-sidebar-col">
               <div class="card review-navigator-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                   <h3 style="font-family:var(--font-heading); font-size:16px; font-weight:700; margin:0; display:flex; align-items:center; gap:8px; color:#0f172a;">
@@ -866,7 +897,7 @@ export function renderClassicAssignmentReviewView(embeddedResult = null) {
                 </div>
               </div>
 
-              ${embeddedResult ? '' : `<!-- Refresher / Admin Action Card -->
+              <!-- Refresher / Admin Action Card -->
               <div class="card" style="background:${isTrial ? 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)' : (state.user?.role === 'ADMIN' ? 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)' : '#0066cc')}; color:#ffffff; text-align:center; margin-bottom:0;">
                 <h3 style="font-family:var(--font-heading); font-size:17px; font-weight:700; margin-bottom:8px;">
                   ${isTrial ? 'Trải nghiệm thêm' : (state.user?.role === 'ADMIN' ? 'Quản lý lịch sử nộp bài' : 'Cần ôn tập thêm?')}
@@ -877,8 +908,8 @@ export function renderClassicAssignmentReviewView(embeddedResult = null) {
                 <button class="btn-secondary" style="width:100%; border:none; color:${state.user?.role === 'ADMIN' ? '#0f172a' : '#0066cc'}; background:#ffffff; font-weight:700; cursor:pointer;" onclick="window.location.hash='${isTrial ? '#trial' : (state.user?.role === 'ADMIN' ? '#admin-history' : '#my-classes')}'">
                   ${isTrial ? 'Danh sách học thử' : (state.user?.role === 'ADMIN' ? 'Quay lại danh sách nộp bài' : 'Đến trang lớp học')}
                 </button>
-              </div>`}
-            </div>
+              </div>
+            </div>`}
           </div>
 
           ${isTrial ? `
@@ -1775,6 +1806,57 @@ export function mountSubmissionReview(host, result, context) {
   bindReview(result, { ...context, host })
 }
 
+// Only the history popup owns these listeners. A long map scrolls independently
+// without scrollIntoView moving the modal or the class page underneath it.
+function bindPopupMap(scope, cards, items, signal) {
+  const pane = scope.closest('.modal-body')
+  const toolbar = scope.closest('.class-hw-review').querySelector('.class-hw-review-toolbar')
+  const map = scope.querySelector('.hw-question-map')
+  const list = map.querySelector('.hw-map-items')
+  const buttons = new Map([...items].map(item => [item.dataset.targetId, item]))
+  let active, frame
+  const offset = () => toolbar.offsetHeight + 10 + (getComputedStyle(list).display === 'flex' ? map.offsetHeight + 8 : 0)
+  function sync() {
+    frame = null
+    if (!scope.isConnected || !cards.length) return
+    const line = pane.getBoundingClientRect().top + offset() + 12
+    let lo = 0, hi = cards.length
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1
+      if (cards[mid].getBoundingClientRect().top <= line) lo = mid
+      else hi = mid
+    }
+    const last = pane.scrollHeight - pane.clientHeight - pane.scrollTop < 2
+    const next = buttons.get(cards[last ? cards.length - 1 : lo].id)
+    if (!next || next === active) return
+    active?.removeAttribute('aria-current')
+    active = next
+    active.setAttribute('aria-current', 'step')
+    const box = list.getBoundingClientRect()
+    const rect = active.getBoundingClientRect()
+    if (rect.top < box.top || rect.bottom > box.bottom) list.scrollTop += rect.top - box.top - (box.height - rect.height) / 2
+    if (rect.left < box.left || rect.right > box.right) list.scrollLeft += rect.left - box.left - (box.width - rect.width) / 2
+  }
+  const schedule = () => { frame ??= requestAnimationFrame(sync) }
+  const resize = new ResizeObserver(() => {
+    active?.removeAttribute('aria-current')
+    active = null
+    scope.style.setProperty('--hw-map-top', `${toolbar.offsetHeight + 6}px`)
+    scope.style.setProperty('--hw-pane-height', `${pane.clientHeight}px`)
+    schedule()
+  })
+  for (const node of [toolbar, pane, scope, list]) resize.observe(node)
+  pane.addEventListener('scroll', schedule, { passive: true, signal })
+  signal.addEventListener('abort', () => {
+    resize.disconnect()
+    cancelAnimationFrame(frame)
+  }, { once: true })
+  return target => {
+    pane.scrollTop += target.getBoundingClientRect().top - pane.getBoundingClientRect().top - offset()
+    schedule()
+  }
+}
+
 function bindReview(reviewResult, embedded = null) {
   const scope = embedded?.host || document
   const byId = id => embedded ? scope.querySelector(`#${CSS.escape(id)}`) : document.getElementById(id)
@@ -2215,6 +2297,7 @@ function bindReview(reviewResult, embedded = null) {
   // Question navigator click-to-scroll & active question highlighting
   const navItems = scope.querySelectorAll('.nav-grid-item')
   const questionCards = scope.querySelectorAll('.review-question-card')
+  const jumpInPopup = embedded && bindPopupMap(scope, questionCards, navItems, embedded.signal)
 
   navItems.forEach(item => {
     item.addEventListener('click', () => {
@@ -2226,8 +2309,7 @@ function bindReview(reviewResult, embedded = null) {
       if (target) {
         const contentPane = target.closest('#content-pane')
         if (embedded) {
-          const pane = scope.closest('.modal-body')
-          pane.scrollTop += target.getBoundingClientRect().top - pane.getBoundingClientRect().top - 70
+          jumpInPopup(target)
         } else if (contentPane && wrapper?.classList.contains('split-review-active')) {
           const cRect = contentPane.getBoundingClientRect()
           const tRect = target.getBoundingClientRect()
@@ -2250,13 +2332,14 @@ function bindReview(reviewResult, embedded = null) {
         questionCards.forEach(c => c.classList.remove('highlight-target'))
         target.classList.add('highlight-target')
         setTimeout(() => target.classList.remove('highlight-target'), 1600)
+        if (embedded) return
 
         // Highlight active nav item
         navItems.forEach(ni => ni.classList.remove('active-nav-question'))
         item.classList.add('active-nav-question')
       }
     })
-    item.addEventListener('keydown', event => {
+    if (!embedded) item.addEventListener('keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return
       event.preventDefault()
       item.click()
@@ -2264,7 +2347,7 @@ function bindReview(reviewResult, embedded = null) {
   })
 
   // ScrollSpy with IntersectionObserver to highlight current question on user scroll
-  if (questionCards.length > 0 && navItems.length > 0 && 'IntersectionObserver' in window) {
+  if (!embedded && questionCards.length > 0 && navItems.length > 0 && 'IntersectionObserver' in window) {
     const navMap = new Map()
     navItems.forEach(item => {
       const targetId = item.getAttribute('data-target-id')
@@ -2291,13 +2374,12 @@ function bindReview(reviewResult, embedded = null) {
         }
       })
     }, {
-      root: embedded ? scope.closest('.modal-body') : null,
+      root: null,
       rootMargin: '-84px 0px -65% 0px',
       threshold: 0
     })
 
     questionCards.forEach(card => observer.observe(card))
-    embedded?.signal.addEventListener('abort', () => observer.disconnect(), { once: true })
   }
 
   const togglePdfBtn = byId('toggle-pdf-btn')

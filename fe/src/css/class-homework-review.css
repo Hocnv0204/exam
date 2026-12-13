@@ -65,9 +65,14 @@ body.modal-open:has([data-class-hw-history-token]) #app :is(.app-layout, .main-c
 .class-hw-review .content-body {
   padding: 0 !important;
   margin: 0;
+  gap: 16px;
   min-width: 0;
   max-width: 100%;
 }
+.class-hw-review :is(#exam-logs-container, #question-award-logs-container):empty {
+  display: none;
+}
+.class-hw-review #overview-banner-card { margin-bottom: 0; }
 
 .class-hw-review .class-hw-action {
   margin: auto;
@@ -130,24 +135,82 @@ body.modal-open:has([data-class-hw-history-token]) #app :is(.app-layout, .main-c
   grid-row: auto !important;
 }
 
-.class-hw-review #questions-grid .review-sidebar-col {
-  position: static !important;
-  max-height: none !important;
-  overflow: visible !important;
-  overscroll-behavior: auto;
+.class-hw-review .hw-question-map {
+  grid-column: 2;
+  grid-row: 1;
+  position: sticky;
+  top: var(--hw-map-top, 64px);
+  z-index: 32;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: calc(var(--hw-pane-height, 75dvh) - var(--hw-map-top, 64px) - 8px);
+  padding: 12px;
+  gap: 8px;
+  border: 2px solid var(--ap-line, #dbe4ef);
+  border-radius: 16px;
+  background: var(--ap-surface, white);
+  color: var(--ap-ink, #172135);
+  box-shadow: 0 3px 0 var(--ap-block, #e2e8f0);
+}
+.class-hw-review .hw-map-heading,
+.class-hw-review .hw-map-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.class-hw-review .hw-map-heading span,
+.class-hw-review .hw-map-legend { font-size: 12px; }
+.class-hw-review .hw-map-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 4px;
+  background: var(--map-border);
+}
+.class-hw-review .hw-map-items {
+  display: grid;
+  grid-template-columns: repeat(5,minmax(44px,1fr));
+  gap: 7px;
+  overflow: auto;
+  padding: 5px;
+  scrollbar-width: thin;
+}
+.class-hw-review .hw-map-items strong {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.hw-question-map [data-result="correct"] { --map-bg:#dcfce7; --map-ink:#11603c; --map-border:#10b981; }
+.hw-question-map [data-result="partial"] { --map-bg:#fef3c7; --map-ink:#854407; --map-border:#e69b12; }
+.hw-question-map [data-result="wrong"] { --map-bg:#fee2e2; --map-ink:#a21d26; --map-border:#ef4444; }
+.hw-question-map [data-result="pending"] { --map-bg:#eef2f7; --map-ink:#334155; --map-border:#94a3b8; }
+#modal-container .hw-question-map .nav-grid-item {
+  flex: 0 0 44px;
+  width: 100%;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--map-border) !important;
+  border-radius: 10px;
+  background: var(--map-bg) !important;
+  color: var(--map-ink) !important;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+#modal-container .hw-question-map .nav-grid-item:is([aria-current], :focus-visible) {
+  outline: 3px solid var(--ap-accent, #5046da);
+  outline-offset: 1px;
 }
 
 .class-hw-review #exam-logs-container [style*="overflow-y:auto"] {
   max-height: none !important;
   overflow: visible !important;
-}
-
-.class-hw-review .question-nav-grid {
-  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)) !important;
-}
-
-.class-hw-review .nav-grid-item {
-  min-height: 44px;
 }
 
 .class-hw-review .review-question-card {
@@ -196,8 +259,12 @@ body.modal-open:has([data-class-hw-history-token]) #app :is(.app-layout, .main-c
 .class-hw-review.review-split-mode #questions-grid {
   grid-template-columns: minmax(0, 1fr) !important;
 }
-.class-hw-review.review-split-mode #questions-grid .review-sidebar-col {
-  order: -1;
+.class-hw-review.review-split-mode .hw-question-map {
+  grid-column: 1;
+}
+.class-hw-review.review-split-mode .hw-map-items {
+  display: flex;
+  align-items: center;
 }
 
 @container class-review (max-width: 840px) {
@@ -206,8 +273,23 @@ body.modal-open:has([data-class-hw-history-token]) #app :is(.app-layout, .main-c
     grid-template-columns: minmax(0, 1fr) !important;
   }
 
-  .class-hw-review #questions-grid .review-sidebar-col {
-    order: -1;
+  .class-hw-review .hw-question-map {
+    grid-column: 1;
+    gap: 2px;
+    padding: 6px;
+  }
+  .class-hw-review .hw-map-items {
+    display: flex;
+    align-items: center;
+  }
+  .class-hw-review .hw-map-heading {
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+  .class-hw-review .hw-map-legend {
+    justify-content: center;
+    gap: 10px;
+    font-size: 11px;
   }
 
   .class-hw-review.review-split-mode #review-layout-wrapper #pdf-preview-pane {

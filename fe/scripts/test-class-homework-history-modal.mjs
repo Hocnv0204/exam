@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 
 globalThis.window = { addEventListener() {} }
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
-const { renderClassHomeworkHistory, groupWrongQuestions } = await import('../src/js/views/class-homework-history-modal.js')
+const { renderClassHomeworkHistory } = await import('../src/js/views/class-homework-history-modal.js')
 const payload = {
   history: [
     { studentId: 'a', studentName: '<img src=x onerror=alert(1)>', username: 'alpha', score: 7, maxScore: 10, wrongAnswers: [{ questionNumber: 2 }] },
@@ -53,11 +53,10 @@ const questions = [
   { questionId: 'tf', questionNumber: 2, questionType: 'TRUE_FALSE', questionTypeTag: 'phản ứng oxi hóa', prompt: JSON.stringify({ text: 'Xét đúng sai', statements: [{ id: 'a', text: 'Nước là $\\ce{H2O}$' }, { id: 'b', text: 'Khẳng định hai' }] }), correctAnswer: 'a: Đ, b: S', wrongCount: 1, unansweredCount: 0, totalFailed: 1 },
   { questionId: 'sa', questionNumber: 3, questionType: 'SHORT_ANSWER', prompt: { text: 'Tính $x^2$', metadata: {} }, correctAnswer: '0', wrongCount: 0, unansweredCount: 1, totalFailed: 1 },
 ]
-assert.deepEqual(groupWrongQuestions([...questions, questions[0]]), [
-  { name: 'Phản ứng oxi hóa', questionCount: 2, failedAttempts: 4 },
-  { name: 'Chưa phân loại', questionCount: 1, failedAttempts: 1 },
-])
 const analysis = renderClassHomeworkHistory({ history: Array(5).fill({}), wrongQuestionsSummary: questions }, 'wrong')
+assert.match(analysis, /<details open[^>]*>\s*<summary[^>]*>Danh sách lượt chưa đúng \(3\)/)
+assert.equal(analysis.match(/class="class-hw-student-answer"/g)?.length, 3)
+assert.doesNotMatch(analysis, /Thống kê theo lượt nộp|Phân tích theo Dạng bài/)
 for (const content of ['<strong>Phản ứng</strong>', '$\\ce{Fe2O3', '$\\frac{1}{2}$', '$x&lt;y$', 'stem.png', 'diagram.png?a=1&amp;b=2', 'Các phương án', 'Các mệnh đề', 'Khẳng định hai', 'Đáp án đúng:', 'a: Đ, b: S', '2 lượt trả lời sai · 1 lượt bỏ trống', 'Tổng lượt đã nộp của bài: 5', '2 học sinh có lượt chưa đúng', 'Chưa phân loại']) assert.ok(analysis.includes(content), content)
 const nested = renderClassHomeworkHistory({ wrongQuestionsSummary: [{ questionNumber: 9, prompt: JSON.stringify({ text: JSON.stringify({ text: 'Đề hai lớp $x^2$', options: [{ id: 'A', text: '1' }] }) }) }] }, 'wrong')
 assert.match(nested, /Đề hai lớp \$x\^2\$/)
@@ -130,7 +129,7 @@ pending[1].resolve({ ...payload, classHomeworks: [{ id: 'hw-a' }] })
 await flush()
 assert.match(root.innerHTML, /Tiến độ nộp bài/)
 events.get('wrong')()
-assert.match(root.innerHTML, /Phân tích theo Dạng bài/)
+assert.match(root.innerHTML, /Tổng lượt chưa đúng/)
 assert.ok(mathCalls >= 2)
 events.get('unsubmitted')()
 assert.match(root.innerHTML, /beta/)
@@ -165,8 +164,26 @@ for (const render of [renderClassicAssignmentReviewView, renderProAssignmentRevi
   assert.match(html, /&lt;img src=x&gt;/)
   assert.doesNotMatch(html, /page-header|view-exam-logs-btn|add-bonus-btn|reopen-submission-btn|toggle-pdf-btn|download-pdf-btn/)
   assert.match(html, /overview-banner-card/)
+  const inequalities = render({ ...detail, answers: Array.from({ length: 50 }, (_, i) => ({
+    questionType: 'SHORT_ANSWER', questionNumber: i + 1,
+    prompt: { text: 'Tính nguyên hàm', explanation: 'Xét $0<x$' },
+    correct_answer: { sa_answer: 'x<y' },
+  })) })
+  assert.match(inequalities, /id="questions-grid"[^>]*>\s*<nav class="hw-question-map"/)
+  assert.equal(inequalities.split('$0&lt;x$').length - 1, 50)
+  assert.doesNotMatch(inequalities, /0<x|x<y/)
   assert.match(html, /award-question-btn/)
   assert.doesNotMatch(html, /window.location.hash|app-layout|<img src=x>/)
+  const mixed = render({ ...detail, answers: [
+    { questionType: 'MULTIPLE_CHOICE', isCorrect: true },
+    { questionType: 'TRUE_FALSE', scoreEarned: 0.5, isCorrect: false },
+    { questionType: 'SHORT_ANSWER', isCorrect: false },
+    { questionType: 'ESSAY', gradingStatus: 'PENDING' },
+  ] })
+  const targets = [...mixed.matchAll(/data-result="(\w+)" data-target-id="([^"]+)"/g)]
+  assert.deepEqual(targets.map(m => m[1]), ['correct', 'partial', 'wrong', 'pending'])
+  assert.equal(new Set(targets.map(m => m[2])).size, 4)
+  for (const [, , id] of targets) assert.ok(mixed.includes(`id="${id}" data-legacy-id=`))
 }
 openClassHomeworkHistoryModal('class-a', { id: 'hw-a', title: 'Bài A' })
 pending.at(-1).resolve({ classHomeworks: [{ id: 'hw-a' }], history: [{ studentId: 'a', submissionId: 'attempt-1' }] })
