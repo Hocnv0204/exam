@@ -804,6 +804,11 @@ html[data-admin-ui="pro"] .ap-hw-preview-modal .ap-hw-preview-questions {
 }
 
 /* Popup Xem trước: tiêu đề + nút Đóng cố định, chỉ phần đề cuộn */
+html[data-admin-ui="pro"]:has(body.modal-open #modal-container .ap-hw-preview-modal),
+html[data-admin-ui="pro"] #modal-container .modal-backdrop:has(.ap-hw-preview-modal) {
+  overflow: hidden;
+}
+
 html[data-admin-ui="pro"] #modal-container .modal-content.ap-hw-preview-modal {
   display: flex;
   flex-direction: column;
@@ -820,9 +825,14 @@ html[data-admin-ui="pro"] #modal-container .modal-content.ap-hw-preview-modal > 
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  color-scheme: light;
   overscroll-behavior: contain;
   margin-bottom: 16px !important;
   padding-right: 4px;
+}
+
+html[data-admin-ui="pro"][data-theme="dark"] #modal-container .modal-content.ap-hw-preview-modal > .modal-body {
+  color-scheme: dark;
 }
 
 /* Câu hỏi trong popup Xem trước — class riêng, khoá màu theo token Pro (độ ưu tiên theo id
@@ -867,9 +877,14 @@ html[data-admin-ui="pro"] #modal-container .ap-hw-preview-modal :is(.ap-hw-pq-te
   line-height: 1.65;
   color: var(--ap-ink) !important;
   overflow-wrap: anywhere;
+  /* Công thức không thể ngắt dòng chỉ cuộn trong câu hoặc đáp án đó. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.2em;
 }
 
-html[data-admin-ui="pro"] #modal-container .ap-hw-preview-modal :is(.ap-hw-pq-text, .ap-hw-pq-opt-text) :is(p, span, div, li, strong, em, b, i, h1, h2, h3, h4, td, th, .katex, .katex *) {
+/* KaTeX/mhchem dùng ký tự trong suốt để căn chỉ số; không ép màu bên trong công thức. */
+html[data-admin-ui="pro"] #modal-container .ap-hw-preview-modal :is(.ap-hw-pq-text, .ap-hw-pq-opt-text) :is(p, span, div, li, strong, em, b, i, h1, h2, h3, h4, td, th):not(.katex, .katex *) {
   color: inherit !important;
 }
 
@@ -933,6 +948,7 @@ html[data-admin-ui="pro"] #modal-container .ap-hw-preview-modal .ap-hw-pq-badge 
 }
 
 html[data-admin-ui="pro"] #modal-container .ap-hw-preview-modal .ap-hw-pq-opt-text {
+  flex: 1;
   min-width: 0;
   font-size: 14.5px;
 }
