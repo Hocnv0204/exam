@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "pretest": "node --experimental-loader ./scripts/svg-loader.mjs --test scripts/test-guest-portal.mjs scripts/test-chem-lab.mjs",
+    "pretest": "node --experimental-loader ./scripts/svg-loader.mjs --test scripts/test-guest-portal.mjs scripts/test-chem-lab.mjs scripts/test-daily-mistake-review.mjs",
     "test:zero-balance": "node scripts/test-zero-balance.mjs",
     "test:topup": "node scripts/test-topup.mjs",
     "test:diagrams": "node scripts/test-diagrams.mjs",

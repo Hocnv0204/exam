@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
+import { review, InvalidReview } from '../functions/daily-mistake-review/logic.ts'
+
+const { PGlite } = await import(process.env.PGLITE_MODULE ? pathToFileURL(process.env.PGLITE_MODULE).href : '@electric-sql/pglite')
+const db = new PGlite()
+const student = '00000000-0000-0000-0000-000000000001'
+const rpc = async (action, input = {}) => (await db.query(
+  'select daily_mistake_review($1,$2,$3) as state', [student, action, JSON.stringify(input)]
+)).rows[0].state
+const call = body => review(body, rpc)
+const start = () => call({ action: 'start' })
+const answer = (s, value) => call({ action: 'answer', day: s.day, id: s.question.id, value, correct: true })
+const migrate = await readFile(new URL('../migrations/20261218010000_daily_mistake_review.sql', import.meta.url),'utf8')
+await db.exec(`
+  create role anon; create role authenticated; create role service_role;
+  create table profiles(id uuid primary key, role text, is_guest boolean, is_locked boolean);
+  create table student_classes(student_id uuid,class_id int,status text);
+  create table lessons(id int,chapter_id int,is_trial boolean);
+  create table chapters(id int,class_id int);
+  create table homeworks(id int,lesson_id int,type text,is_published boolean,show_solutions boolean);
+  create table homework_targets(homework_id int,student_id uuid);
+  create table submissions(id int,student_id uuid,homework_id int,status text,is_trial boolean, submitted_at timestamptz,attempt_no int);
+  create table submission_answers(submission_id int,question_id uuid,is_correct boolean);
+  create table question_bank(id int,difficulty text);
+  create table questions(id uuid primary key,homework_id int,question_bank_id int,question_type text,
+    content text,options jsonb,statements jsonb,prompt text);
+  create table question_answers(question_id uuid,mc_answer text,tf_answers jsonb,explanation text);
+  insert into profiles values ('${student}','STUDENT',false,false);
+  insert into student_classes values ('${student}',1,'ACTIVE');
+  insert into lessons values(1,1,false); insert into chapters values(1,1);
+  insert into homeworks values (1,1,'PRACTICE',true,true);
+  insert into submissions values (1,'${student}',1,'SUBMITTED',false,now(),1);
+  insert into question_bank values (1,'VAN_DUNG');
+  ${migrate}
+`)
+async function seed(m,t) {
+  await db.exec(`
+    truncate student_daily_mistakes,student_mistake_progress,questions,question_answers,submission_answers;
+    insert into questions select md5(n::text)::uuid,1,null,
+      case when n<=${m} then 'MULTIPLE_CHOICE' else 'TRUE_FALSE' end,'Question '||n,
+      '[{"id":"B","text":"two","isTrue":true},{"id":"A","text":"one"},{"id":"C","text":"three"},{"id":"D","text":"four"}]',null,
+      '{"difficulty":"NHAN_BIET","mcAnswer":"A","explanation":"hidden"}'
+      from generate_series(1,${m+t}) n;
+    insert into question_answers select id,'A','{"s1":true,"s2":false,"s3":true,"s4":false}','Solution' from questions;
+    insert into submission_answers select 1,id,false from questions;
+  `)
+}
+try {
+  assert.equal((await db.query(`select has_function_privilege('authenticated','daily_mistake_review(uuid,text,jsonb)','EXECUTE') as allowed`)).rows[0].allowed,false)
+  await db.exec('set role service_role')
+  assert.equal((await start()).total,0)
+  await db.exec('reset role')
+  for (const [m,t,mc,total] of [[0,0,0,0],[28,9,16,20],[27,2,18,20],[12,15,12,20],[0,22,0,20],[7,4,7,11],[5,0,5,5]]) {
+    await seed(m,t)
+    const status = await rpc('status')
+    assert.deepEqual([status.mc,status.total],[mc,total])
+    assert.equal((await db.query('select * from student_daily_mistakes')).rows.length,0)
+    const s = await start()
+    assert.deepEqual([s.mc,s.total],[mc,total])
+    assert.deepEqual(await start(),s)
+    assert.doesNotMatch(JSON.stringify(s),/isTrue|explanation|hidden|mcAnswer|Solution|"key"/)
+  }
+  await seed(1,1)
+  let s = await start()
+  assert.equal(s.question.choices.A,'one')
+  await assert.rejects(answer(s,''),InvalidReview)
+  assert.deepEqual(await call({action:'answer',id:s.question.id,day:'2001-01-01',value:'A'}),{stale:true})
+  const [first,duplicate] = await Promise.all([answer(s,'A'),answer(s,'B')])
+  assert.deepEqual(first,duplicate)
+  assert.equal(first.done,1)
+  assert.equal(first.feedback.explanation,'Solution')
+  s = await start()
+  assert.equal(s.question.type,'TRUE_FALSE')
+  await assert.rejects(answer(s,{A:true}),InvalidReview)
+  const wrong = {A:true,B:false,C:true,D:true}
+  const right = {...wrong,D:false}
+  const end = await answer(s,wrong)
+  assert.deepEqual([end.done,end.correct,end.question,end.feedback.correct],[2,1,null,false])
+  assert.deepEqual(end.feedback.key,right)
+  assert.equal((await start()).question,null)
+  const nextDay = () => db.exec(`update student_daily_mistakes set practice_day=practice_day-1;
+    update student_mistake_progress set last_day=last_day-1;`)
+  for (let n=2;n<=5;n++) {
+    await nextDay()
+    s = await start()
+    assert.deepEqual([s.total,s.question.attempt],[1,n])
+    assert.equal((await answer(s,wrong)).exhausted,n===5?1:0)
+  }
+  await nextDay()
+  assert.equal((await start()).total,0)
+  await seed(0,1)
+  await db.exec(`insert into student_mistake_progress select '${student}',id,4,false,current_date-1 from questions`)
+  assert.equal((await answer(await start(),right)).correct,1)
+  await nextDay()
+  assert.equal((await start()).total,0)
+  await seed(3,0)
+  await db.exec(`update questions set prompt='not JSON' where content='Question 1';
+    update questions set prompt='{"difficulty":"VAN_DUNG_CAO"}' where content='Question 2';
+    update questions set options=null where content='Question 3'`)
+  assert.equal((await start()).total,0)
+  await seed(1,0)
+  await db.exec(`insert into homework_targets values(1,gen_random_uuid())`)
+  assert.equal((await start()).total,0)
+  await db.exec(`truncate homework_targets; update homeworks set type='EXAM'`)
+  assert.equal((await start()).total,0)
+  await db.exec(`update homeworks set type='PRACTICE'`)
+  await seed(1,0)
+  s = await start()
+  await db.exec(`update questions set content='Changed'`)
+  assert.deepEqual(await answer(s,'A'),{stale:true})
+  assert.equal((await start()).total,0)
+  await seed(1,0)
+  await db.exec(`update homeworks set show_solutions=false`)
+  assert.equal((await start()).total,0)
+  await db.exec(`update homeworks set show_solutions=true; update questions set question_bank_id=1`)
+  assert.equal((await start()).total,0)
+  await db.exec(`update questions set question_bank_id=null;
+    insert into submissions values (2,'${student}',1,'SUBMITTED',false,now(),2);
+    insert into submission_answers select 2,id,true from questions;`)
+  assert.equal((await start()).total,0)
+  await db.exec(`update submissions set status='DRAFT' where id=2`)
+  s=await start()
+  await db.exec(`update student_classes set status='PAUSED'`)
+  assert.deepEqual(await answer(s,'A'),{stale:true})
+  await db.exec(`update profiles set is_guest=true`)
+  await assert.rejects(start(),/Forbidden/)
+  console.log('PASS: daily selection, access, grading, rollover, retries and attempt cap')
+} finally { await db.close() }

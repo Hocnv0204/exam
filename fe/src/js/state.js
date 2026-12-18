@@ -19,6 +19,7 @@ export const state = {
 
 export function setSession(user, token, refreshToken = null) {
   state.sessionVersion++
+  state.dailyReviewPending = false
   state.user = user
   state.token = token
   state.classes = []

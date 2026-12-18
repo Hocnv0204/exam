@@ -203,7 +203,10 @@ export function bindLoginEvents() {
       showToast('Đang xác thực với hệ thống Supabase Auth...', 'info')
       const data = await api.login(username, password)
       setSession(data.user, data.accessToken, data.refreshToken)
-      if (data.user?.role === 'STUDENT' && !data.user.isGuest) markStudentTuitionPopupPending(data.user.id)
+      if (data.user?.role === 'STUDENT' && !data.user.isGuest) {
+        markStudentTuitionPopupPending(data.user.id)
+        state.dailyReviewPending = true
+      }
       showToast('Xin chào, đăng nhập thành công!', 'success')
       const requested = new URLSearchParams(window.location.hash.split('?')[1]).get('guestExamId')
       window.location.hash = data.user.isGuest

@@ -14,7 +14,7 @@ export interface QuestionGradeInput {
   points: number
   // Correct Answer Key
   mcAnswer: string | null
-  tfAnswers: TrueFalseStatementAnswer | null
+  tfAnswers: TrueFalseStatementAnswer | Record<'a' | 'b' | 'c' | 'd', boolean> | null
   saAnswer: string | number | null
   saTolerance: number | null
   // Given Answer from Student

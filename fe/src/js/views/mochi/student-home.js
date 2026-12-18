@@ -46,6 +46,7 @@ export function renderMochiStudentHome({ classes = [], user } = {}) {
                     <i class="fa-solid fa-play" aria-hidden="true"></i> Tiếp tục
                   </button>
                   <a class="m-btn m-btn--secondary" href="${firstClass?.id ? `#my-classes?classId=${fallbackClassId}` : '#my-classes'}">Xem bản đồ bài học</a>
+                  ${user?.isGuest ? '' : '<button type="button" class="m-btn m-btn--secondary" id="daily-review-open">Chinh phục lỗi sai</button>'}
                 </div>
               </div>
               <div class="m-home-mascot">

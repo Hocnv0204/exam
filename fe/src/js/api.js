@@ -493,6 +493,9 @@ function progressQuery(scope, params = {}) {
 }
 
 export const api = {
+  dailyMistakeReview: (body, signal) => request('daily-mistake-review', {
+    method: 'POST', body: JSON.stringify(body), signal, silent: true, preserveSession: true
+  }),
   login: (username, password) => request('login', { method: 'POST', body: JSON.stringify({ username, password }) }),
   completeOnboarding: (tourKey) => request('login', { method: 'PATCH', body: JSON.stringify({ tourKey }) }),
   impersonateStudent: (studentId) => request('impersonate', { method: 'POST', body: JSON.stringify({ studentId }) }),

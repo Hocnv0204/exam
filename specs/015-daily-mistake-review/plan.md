@@ -1,0 +1,7 @@
+# Chinh phục lỗi sai
+
+1. Query trong PostgreSQL, không gửi lịch sử về client. `questions.prompt` là text có thể chứa JSON; ưu tiên độ khó lưu trong đề, không tự suy ra TH. Chỉ lấy PRACTICE, lớp đang học, đáp án được phép xem, có đủ bốn lựa chọn/ý. Xét lần nộp cuối theo từng câu trước khi lọc sai.
+2. Hai bảng theo học sinh: tiến độ mỗi câu và danh sách ngày. Khoá theo học sinh, chọn 16/4 rồi dùng suất còn lại cho loại kia. Đối chiếu lại phiên bản và quyền khi ghi, không cộng lượt nếu gửi trùng. Ngày lấy từ server Asia/Ho_Chi_Minh.
+3. POST `daily-mistake-review` qua `api.js`: `status` trả ngày và số liệu, `start` tạo hoặc tiếp tục và trả câu hiện tại, `answer` nhận ngày, ID câu, giá trị và trả kết quả cùng câu tiếp. Tổng kết nằm trong số liệu trả về. Không nhận studentId từ client. Chỉ trả lời giải sau khi ghi thành công.
+4. Đánh dấu lần đăng nhập tại login.js; dashboard mở lời nhắc sau modal khác, có nút mở lại. Google OAuth hiện chỉ liên kết tài khoản admin, không phải luồng đăng nhập học sinh.
+5. Thử bằng PGlite, Node và trình duyệt dữ liệu giả. Thứ tự phát hành: migration, Edge Function rồi FE.

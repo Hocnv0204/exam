@@ -632,6 +632,7 @@ export function renderClassicMyClassesView() {
             </div>
           </div>` : ''}
           ${isDashboard ? '<div id="student-exam-notice" aria-live="polite"></div>' : ''}
+          ${isDashboard && !state.user?.isGuest ? '<button type="button" class="btn-secondary" style="width:fit-content;min-height:44px" id="daily-review-open">Chinh phục lỗi sai</button>' : ''}
           ${!isDashboard ? `<div class="page-header">
             <div>
               <h2 class="page-title">Danh sách lớp học</h2>
@@ -750,6 +751,21 @@ async function loadStudentDashboardStats() {
       container.textContent = 'Đang tải tiến độ học tập...'
       loadStudentDashboardStats()
     })
+  } finally {
+    if (container.isConnected && state.user?.id === userId && state.dailyReviewPending) {
+      const button = document.getElementById('daily-review-open')
+      if (button) void openDailyReview(button, true)
+    }
+  }
+}
+
+async function openDailyReview(button, automatic) {
+  const version = state.sessionVersion
+  try {
+    const { launchDailyReview } = await import('../components/daily-mistake-review.js')
+    if (version === state.sessionVersion && button.isConnected) await launchDailyReview(button, automatic)
+  } catch {
+    if (!automatic && button.isConnected) showToast('Không tải được bài ôn. Vui lòng thử lại.', 'error')
   }
 }
 
@@ -794,6 +810,10 @@ export function bindMyClassesEvents() {
   const lessonId = params.get('lessonId')
 
   const isDashboard = !hashUrl || hashUrl.split('?')[0] === 'student-dashboard'
+  if (isDashboard && state.user?.role === 'STUDENT' && !state.user.isGuest) {
+    const button = document.getElementById('daily-review-open')
+    if (button) button.onclick = () => openDailyReview(button, false)
+  }
   if (isMochiUI() && state.user?.role === 'STUDENT' && (isDashboard || classId)) {
     if (isDashboard) {
       bindMochiStudentHome({
