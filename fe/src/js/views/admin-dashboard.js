@@ -3,6 +3,7 @@ import { renderNavbar } from '../components/navbar.js'
 import { openModal, closeModal } from '../components/modal.js'
 import { openTopupModal, isTopupModalOpen } from '../components/topup-modal.js'
 import { showToast } from '../components/toast.js'
+import { renderGuestAnalyticsSection, bindGuestAnalyticsEvents } from '../components/guest-analytics.js'
 import { api } from '../api.js'
 import { state } from '../state.js'
 import { isDarkTheme } from '../theme.js'
@@ -1230,6 +1231,8 @@ function renderProAdminDashboardView() {
             </article>
           </section>
 
+          ${renderGuestAnalyticsSection()}
+
           <section class="ap-dashboard-insights" aria-label="Biểu đồ tổng quan">
             <article class="ap-dashboard-panel ap-dashboard-revenue">
               <header class="ap-dashboard-panel-head"><div><h2>Học phí theo tháng</h2><p>Đã thu và chưa thu theo từng tháng học.</p></div><div class="ap-dashboard-legend"><span class="ap-legend-paid">Đã thu</span><span class="ap-legend-unpaid">Chưa thu</span></div></header>
@@ -1523,6 +1526,9 @@ export function bindAdminDashboardEvents() {
 
   // Dashboard đang được mount => cho phép mở lại popup danh sách sau khi đóng modal nạp
   zeroBalanceViewActive = true
+
+  // Khối Hoạt động Cổng khách (chỉ có ở Pro) tự tải dữ liệu riêng, lỗi không ảnh hưởng phần còn lại.
+  bindGuestAnalyticsEvents()
 
   // Initial render of Student Attendance & Tuition Table
   renderStudentAttendanceTable()

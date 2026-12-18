@@ -43,7 +43,8 @@ import { renderLearningHistoryView, bindLearningHistoryEvents } from './views/le
 // class-details, question-bank, exam-proctoring dùng lazy loader.
 import { renderStudentDetailsView, bindStudentDetailsEvents } from './views/student-details.js'
 import { renderHomeworkMgmtView, bindHomeworkMgmtEvents } from './views/homework-mgmt.js'
-import { renderRoadmapPage, bindRoadmapPage, renderTrialRoute, bindTrialRoute } from './views/roadmap-page.js'
+import { renderRoadmapPage, bindRoadmapPage, renderTrialRoute, bindTrialRoute, resolveTrialRoadmapRoute } from './views/roadmap-page.js'
+import { createVisitTracker, guestPage } from './utils/guest-visits.js'
 import { renderTrialManagementView, bindTrialManagementEvents } from './views/trial-management.js'
 import { renderMyHomeworksView, bindMyHomeworksEvents } from './views/my-homeworks.js'
 import { renderGradeBlocksView, bindGradeBlocksEvents, fetchGradeBlocksData } from './views/grade-blocks.js'
@@ -172,6 +173,7 @@ document.addEventListener('eduportal:themechange', () => {
   reportChartThemeUpdater()
 })
 
+const trackVisit = createVisitTracker(data => api.guestAction('visit', data, { silent: true, keepalive: true }))
 const portalRoute = { loader: () => import('./views/guest-portal.js'), renderName: 'renderGuestPortalView', bindName: 'bindGuestPortalEvents' }
 const routes = {
   'chem-lab': { loader: () => import('./views/chem-lab.js'), renderName: 'renderChemLab', bindName: 'bindChemLab' },
@@ -679,6 +681,8 @@ async function router() {
     app.querySelectorAll('.exam-room-layout').forEach(el => applyExamThemeClasses(el, hash))
     try {
       bindRoute()
+      const pageRoute = hash === 'trial' ? resolveTrialRoadmapRoute(hashUrl) || hash : hash
+      void trackVisit(guestPage(pageRoute, params, state)).catch(() => {})
     } catch (bindErr) {
       console.error(`[Router] Error binding events for route "${hash}":`, bindErr)
     }

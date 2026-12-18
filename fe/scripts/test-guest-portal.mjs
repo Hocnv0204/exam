@@ -15,6 +15,85 @@ const { api } = await import('../src/js/api.js')
 const { state } = await import('../src/js/state.js')
 const { progress,todayVN } = await import('../src/js/utils/guest-learning.js')
 const { renderGuestPortalView, bindGuestPortalEvents } = await import('../src/js/views/guest-portal.js')
+const { createVisitTracker, guestPage } = await import('../src/js/utils/guest-visits.js')
+
+test('Chỉ tính các trang dành cho khách, tách xem lại bài thi khỏi học thử', () => {
+  const params = new URLSearchParams('trial=true')
+  for (const route of ['admin-dashboard','login','shared-report','exam-room']) {
+    assert.equal(guestPage(route,params,{}),null)
+  }
+  for (const role of ['ADMIN','STUDENT']) {
+    assert.equal(guestPage('gioi-thieu',params,{user:{role},token:'token'}),null)
+  }
+  assert.equal(guestPage('assignment-review',params,{}),'trial')
+  assert.equal(guestPage('assignment-review',new URLSearchParams(),{user:{isGuest:true}}),null)
+  assert.equal(guestPage('guest-results',params,{}),null)
+  assert.equal(guestPage('guest-results',params,{user:{isGuest:true}}),'results')
+  assert.equal(guestPage('roadmap-math-11',params,{}),'roadmap')
+})
+
+test('Một phiên qua nhiều tab, F5 và đổi bộ lọc; hết hạn sau 30 phút không hoạt động', async t => {
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-18T03:00:00Z')})
+  const seen = []
+  let saved, touch
+  const env = {crypto,addEventListener(type, fn){ if (type==='keydown') touch=fn },
+    localStorage:{getItem:()=>saved,setItem:(_,v)=>{saved=v}}}
+  const tab = () => createVisitTracker(data=>seen.push(data),env)
+  const first = tab()
+  await first('intro')
+  await tab()('intro')
+  await tab()('library')
+  await first('library')
+  t.mock.timers.tick(29*60000)
+  touch()
+  t.mock.timers.tick(2*60000)
+  await first('exams')
+  assert.deepEqual(seen.map(x=>x.page),['intro','library','exams'])
+  assert.equal(new Set(seen.map(x=>x.sessionId)).size,1)
+  t.mock.timers.tick(30*60000)
+  await first('intro')
+  assert.equal(seen.length,4)
+  assert.notEqual(seen[3].sessionId,seen[0].sessionId)
+})
+
+test('Chặn storage, gửi lỗi rồi thử lại và chuyển trang trong khi request cũ chưa xong', async () => {
+  const seen = []
+  let finish
+  const track = createVisitTracker(async data=>{
+    seen.push(data)
+    if (seen.length===1) throw Error('offline')
+    if (seen.length===2) await new Promise(resolve=>{finish=resolve})
+  },{crypto,addEventListener(){},get localStorage(){throw Error('blocked')}})
+  await assert.rejects(track('intro'),/offline/)
+  const pending = track('intro')
+  await track('intro')
+  await track('trial')
+  finish()
+  await pending
+  await track('trial')
+  assert.deepEqual(seen.map(x=>x.page),['intro','intro','trial'])
+  assert.equal(new Set(seen.map(x=>x.sessionId)).size,1)
+})
+
+test('Ghi nhận ẩn danh không gửi Authorization, lỗi thống kê không làm đăng xuất', async t => {
+  state.user = null
+  state.token = null
+  const requests = []
+  t.mock.method(globalThis,'fetch',async (_,init)=>{
+    requests.push(init)
+    return init.headers.Authorization ? new Response('',{status:401}) : Response.json({success:true,data:{recorded:true}})
+  })
+  const visit = () => api.guestAction('visit',{page:'intro',sessionId:crypto.randomUUID()},{silent:true})
+  await visit()
+  assert.equal(requests[0].headers.Authorization,undefined)
+  state.user = {isGuest:true}
+  state.token = 'guest'
+  await assert.rejects(visit())
+  assert.equal(requests[1].headers.Authorization,'Bearer guest')
+  assert.equal(state.token,'guest')
+  state.user = null
+  state.token = null
+})
 
 test('Ngày VN, chuỗi không đếm trùng, làm đúng lần sau loại câu sai khỏi sổ',()=>{
   assert.equal(todayVN(Date.parse('2026-12-11T17:00:00Z')),'2026-12-12')

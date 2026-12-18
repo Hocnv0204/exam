@@ -43,6 +43,7 @@ const {
   getAdminChartPalette
 } = await import('../src/js/views/admin-dashboard.js')
 const { api } = await import('../src/js/api.js')
+const { bindGuestAnalyticsEvents } = await import('../src/js/components/guest-analytics.js')
 const { renderTuitionLedgerView } = await import('../src/js/views/tuition-ledger.js')
 
 const scriptDir = dirname(fileURLToPath(import.meta.url))
@@ -147,6 +148,7 @@ test('opt-out classic giữ nguyên output renderer cũ của dashboard và sổ
   assert.equal(dashboard, renderClassicAdminDashboardView(), 'cờ tắt phải trả về renderer classic y hệt')
   assert.match(dashboard, /<div class="app-layout" data-route="admin-dashboard" data-role="ADMIN">/)
   assert.doesNotMatch(dashboard, /id="admin-dashboard"/)
+  assert.doesNotMatch(dashboard, /dash-guest-analytics/)
 
   window.location.hash = '#tuition-ledger'
   const ledger = renderTuitionLedgerView()
@@ -155,6 +157,50 @@ test('opt-out classic giữ nguyên output renderer cũ của dashboard và sổ
 
   window.location.search = '?ui=classic'
   assert.equal(renderTuitionLedgerView(), ledger, 'query opt-out không thay output classic của view')
+})
+
+test('Dashboard mặc định không có hash: bỏ kỳ cũ, escape tiêu đề và báo lỗi thay vì số 0 giả', async t => {
+  fixture()
+  setUI('mochi')
+  window.location.hash = ''
+  assert.match(renderAdminDashboardView(), /id="dash-guest-analytics"/)
+  const elements = new Map()
+  const handlers = {}
+  const root = {
+    dataset:{}, isConnected:true, contains:()=>true,
+    addEventListener(type,handler){ handlers[type] = handler },
+    querySelectorAll:()=>[],
+    querySelector(id){
+      if (!elements.has(id)) elements.set(id,{innerHTML:''})
+      return elements.get(id)
+    }
+  }
+  t.mock.method(document,'getElementById',id=>id==='dash-guest-analytics'?root:null)
+  const pending = new Map()
+  t.mock.method(api,'guestList',(_,params)=>new Promise(resolve=>pending.set(params.period,resolve)))
+  const select = period => {
+    const button = {getAttribute:()=>period,dataset:{apGuestPeriod:period}}
+    handlers.click({target:{closest:selector=>selector==='[data-ap-guest-period]'?button:null}})
+  }
+  const settle = () => new Promise(resolve=>setImmediate(resolve))
+  const data = {period:'all',trackedSince:'2026-12-17T19:00:00Z',legacyDownloads:123,
+    totals:{visits:501,downloads:84,examStarts:41,submissions:35,practices:3,guestAccounts:12},
+    pages:[{page:'intro',visits:501}],topExams:[],topDocuments:[{id:'a',title:'"><img src=x>',count:84}]}
+  bindGuestAnalyticsEvents()
+  select('all')
+  pending.get('all')(data)
+  await settle()
+  pending.get('7d')({...data,period:'7d',totals:{...data.totals,visits:899}})
+  await settle()
+  const html = id=>root.querySelector(`#ap-guest-${id}`).innerHTML
+  assert.match(html('metrics'),/501/)
+  assert.doesNotMatch(html('metrics'),/899/)
+  assert.match(html('documents'),/&lt;img/)
+  assert.doesNotMatch(html('documents'),/<img/)
+  select('today')
+  pending.get('today')({period:'today',totals:{}})
+  await settle()
+  assert.match(html('status'),/Thử lại/)
 })
 
 test('Pro có root hook mới và giữ toàn bộ id/data-* chức năng của classic', () => {

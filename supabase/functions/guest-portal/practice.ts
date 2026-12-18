@@ -1,6 +1,7 @@
 import { gradeExam } from '../../shared/grading-service.ts'
 import { errorResponse, jsonResponse } from '../../shared/response-helper.ts'
 import { uuid } from './logic.ts'
+import { recordGuestEvent } from '../../shared/guest-analytics.ts'
 
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 const dayVN = (ms: number) => new Date(ms + 7 * 3600000).toISOString().slice(0, 10)
@@ -97,5 +98,6 @@ export async function practice(db: any, actor: string | null, body: any, address
     if (error && !daily) return errorResponse('Lượt này đã được chấm.',409)
     firstToday = daily && !error
   }
+  await recordGuestEvent(db, 'practice', ticket.id)
   return jsonResponse({ ...summary, feedback, firstToday })
 }

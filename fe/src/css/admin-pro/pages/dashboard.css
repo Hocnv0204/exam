@@ -706,3 +706,370 @@ html[data-admin-ui="pro"] #modal-container .ap-zero-balance-modal #zero-balance-
   html[data-admin-ui="pro"] #modal-container .ap-zero-balance-modal #zero-balance-modal-pagination > div { align-items: stretch !important; flex-direction: column; }
   html[data-admin-ui="pro"] #modal-container .ap-zero-balance-modal #zero-balance-modal-pagination > div > div:last-child { justify-content: space-between; }
 }
+
+/* Khối "Hoạt động Cổng khách" — dữ liệu đọc riêng, không ảnh hưởng phần dashboard còn lại. */
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-analytics {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-head {
+  align-items: center;
+  margin-bottom: 0;
+  flex-wrap: wrap;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* 4 nút kỳ chia đều một hàng; mobile xuống 2×2 để không rớt lẻ một nút. */
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-periods {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 2px solid var(--ap-line);
+  border-radius: 14px;
+  background: var(--ap-surface2);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-period {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ap-muted);
+  font: 800 13px/1.15 var(--ap-font);
+  cursor: pointer;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-period:not([aria-pressed="true"]):hover {
+  background: var(--ap-surface);
+  color: var(--ap-ink);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-period[aria-pressed="true"] {
+  background: var(--ap-accent);
+  color: var(--ap-accent-ink);
+  box-shadow: 0 3px 0 var(--ap-block);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-period:focus-visible,
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-link:focus-visible,
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-retry:focus-visible {
+  outline: 3px solid var(--ap-blue);
+  outline-offset: 2px;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--ap-ink);
+  border-radius: 14px;
+  background: var(--ap-surface);
+  color: var(--ap-ink);
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 4px 0 var(--ap-block);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-link:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 var(--ap-block);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  color: var(--ap-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-status strong {
+  color: var(--ap-ink);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-status-error {
+  color: var(--ap-danger);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--ap-danger);
+  border-radius: 12px;
+  background: var(--ap-danger-soft);
+  color: var(--ap-danger);
+  font: 800 13px var(--ap-font);
+  cursor: pointer;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-metrics {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-metric {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 2px solid var(--ap-line);
+  border-radius: 16px;
+  background: var(--ap-surface2);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-metric strong {
+  color: var(--ap-ink);
+  font: 800 clamp(22px, 2vw, 27px)/1.1 var(--ap-font-heading);
+  overflow-wrap: anywhere;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-metric small {
+  color: var(--ap-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-badge {
+  display: inline-block;
+  margin-right: 3px;
+  padding: 2px 7px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--ap-ok);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-legacy {
+  display: block;
+  margin-top: 2px;
+  color: var(--ap-warn);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-skeleton strong {
+  color: var(--ap-muted);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-card {
+  min-width: 0;
+  padding: 14px;
+  border: 2px solid var(--ap-line);
+  border-radius: 16px;
+  background: var(--ap-surface2);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-card h3 {
+  margin: 0;
+  color: var(--ap-ink);
+  font: 800 17px/1.2 var(--ap-font-heading);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-hint {
+  margin: 4px 0 10px;
+  color: var(--ap-muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-pages {
+  display: grid;
+  gap: 2px;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-page-row {
+  display: grid;
+  grid-template-columns: minmax(104px, 1fr) minmax(0, 1.8fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+
+/* Không ellipsis: "Phòng thí nghiệm" được xuống dòng thay vì bị cắt. */
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-page-name {
+  color: var(--ap-ink);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-page-bar {
+  display: block;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ap-surface);
+  box-shadow: inset 0 0 0 1px var(--ap-line);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-page-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ap-accent);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-page-row b {
+  min-width: 2ch;
+  color: var(--ap-ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-top-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-top-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 5px 0;
+  border-top: 2px solid var(--ap-line);
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-top-item:first-child {
+  border-top: 0;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-rank {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--ap-accent-soft);
+  color: var(--ap-accent);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-top-main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Tên tài liệu/đề dài tự xuống dòng ở mọi bề rộng, không cắt bằng ellipsis. */
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-top-main strong {
+  display: block;
+  color: var(--ap-ink);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-top-item > b {
+  color: var(--ap-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+html[data-admin-ui="pro"] #admin-dashboard .ap-guest-empty {
+  margin: 0;
+  padding: 18px 0;
+  color: var(--ap-muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+@media (max-width: 1279px) {
+  html[data-admin-ui="pro"] #admin-dashboard .ap-guest-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1200px) {
+  html[data-admin-ui="pro"] #admin-dashboard .ap-guest-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  html[data-admin-ui="pro"] #admin-dashboard .ap-guest-card:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 900px) {
+  html[data-admin-ui="pro"] #admin-dashboard .ap-guest-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  html[data-admin-ui="pro"] #admin-dashboard .ap-guest-head-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  html[data-admin-ui="pro"] #admin-dashboard .ap-guest-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html[data-admin-ui="pro"] #admin-dashboard .ap-guest-card:first-child {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  html[data-admin-ui="pro"] #admin-dashboard .ap-guest-periods {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  html[data-admin-ui="pro"] #admin-dashboard .ap-guest-link {
+    width: 100%;
+  }
+
+  html[data-admin-ui="pro"] #admin-dashboard .ap-guest-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  html[data-admin-ui="pro"] #admin-dashboard .ap-guest-metric {
+    padding: 10px 12px;
+  }
+}

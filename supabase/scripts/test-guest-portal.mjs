@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm'
 import { transformSync } from '../../fe/node_modules/esbuild/lib/main.js'
 import * as responses from '../shared/response-helper.ts'
 import * as logic from '../functions/guest-portal/logic.ts'
+import * as analytics from '../shared/guest-analytics.ts'
 import { practice } from '../functions/guest-portal/practice.ts'
 
 // Execute the Edge handler offline with the same request and response contracts.
@@ -14,12 +15,13 @@ const actor = crypto.randomUUID()
 const classId = crypto.randomUUID()
 const chapterId = crypto.randomUUID()
 const pdf = `https://files.example/1234567890123_${crypto.randomUUID().replaceAll('-','_')}.pdf`
-function fixture(role) {
+function fixture(role, overrides = {}) {
   let handle
   const calls = []
   const db = {
     rpc: async (name, params) => {
       calls.push([name, params])
+      if (overrides[name]) return overrides[name](params)
       return {data: name === 'guest_download' ? pdf : { items: [], total: 0 }}
     },
     from(table) {
@@ -32,7 +34,7 @@ function fixture(role) {
     }
   }
   runInNewContext(handlerCode,{
-    ...responses,...logic,practice,URL,console,serve:fn=>{handle=fn},
+    ...responses,...logic,...analytics,practice,URL,console,crypto,serve:fn=>{handle=fn},
     Deno:{env:{get:()=> 'https://files.example'}},
     createServiceRoleClient:()=>db,
     requireAuth:async()=>{
@@ -47,6 +49,86 @@ function fixture(role) {
   }))
   return {calls,request}
 }
+
+test('Chỉ admin đọc tổng hợp; kỳ lạ không chạm DB', async () => {
+  for (const role of [null, 'guest', 'student', 'admin']) {
+    const {request,calls} = fixture(role)
+    const query = 'resource=analytics&period=7d'
+    assert.equal((await request(query)).status, 403)
+    assert.equal((await request(`${query}&admin=true`)).status, role === 'admin' ? 200 : 403)
+    if (role === 'admin') {
+      assert.equal((await request('resource=analytics&admin=true&period=year')).status, 400)
+      assert.equal(calls[0][0], 'guest_analytics')
+      assert.equal(calls[0][1].p_period, '7d')
+    }
+    assert.equal(calls.length, role === 'admin' ? 1 : 0)
+  }
+})
+
+test('Phiên ẩn danh chỉ ghi trang công khai, khóa giới hạn không chứa danh tính', async () => {
+  const visit = {action:'visit',sessionId:classId,page:'results'}
+  const {request,calls} = fixture(null)
+  assert.equal((await request('',visit)).status,403)
+  assert.equal((await request('',{...visit,page:'admin'})).status,400)
+  assert.equal((await request('',{...visit,page:'intro',sessionId:'fake'})).status,400)
+  assert.equal(calls.length,0)
+  const intro = {...visit,page:'intro'}
+  for (const role of ['student','admin']) assert.equal((await fixture(role).request('',intro)).status,403)
+  const limited = fixture(null,{guest_record_visit:()=>({data:false})})
+  assert.equal((await limited.request('',intro)).status,429)
+  assert.equal(limited.calls.length,1)
+  assert.equal((await request('',intro)).status,200)
+  const guest = fixture('guest')
+  assert.equal((await guest.request('',visit)).status,200)
+  assert.match(guest.calls[0][1].p_rate_key,/^[0-9a-f]{64}$/)
+  assert.equal(guest.calls[0][0],'guest_record_visit')
+  assert.equal(guest.calls[0][1].p_session_id,classId)
+  assert.equal(guest.calls[0][1].p_page,'results')
+})
+
+test('Chỉ ghi tải được cấp URL, lỗi thống kê không cản tải', async () => {
+  const body = {action:'download',id:actor,requestId:classId}
+  for (const role of ['admin','student']) {
+    const f = fixture(role)
+    assert.equal((await f.request('',body)).status,200)
+    assert.equal(f.calls.length,1)
+  }
+  const hidden = fixture(null,{guest_download:()=>({data:null})})
+  assert.equal((await hidden.request('',body)).status,404)
+  assert.equal(hidden.calls.length,1)
+  const f = fixture('guest',{guest_record_event:()=>{throw Error('offline')}})
+  await f.request('',{action:'preview',id:actor})
+  assert.equal(f.calls.length,0)
+  assert.equal((await (await f.request('',body)).json()).data.url,pdf)
+  assert.deepEqual(f.calls[1],['guest_record_event',{p_kind:'download',p_event_id:classId,p_document_id:actor}])
+})
+
+test('Chỉ init thành công của khách ghi lượt theo phiên server, kể cả takeover', async () => {
+  const code = transformSync(readFileSync(new URL('../functions/exam-session/index.ts',import.meta.url),'utf8')
+    .replace(/^import .*$/gm,''),{loader:'ts'}).code
+  const events = []
+  const db = {rpc:async(name,args)=>{
+    if (name === 'init_exam_attempt') return args.p_token === 'denied'
+      ? {error:{message:'ATTEMPT_LIMIT'}} : {data:{sessionId:actor,takeover:true}}
+    if (name === 'guest_record_event') {
+      events.push(args)
+      return {error:{message:'offline'}}
+    }
+    return {data:true}
+  }}
+  let handle, isGuest = false
+  runInNewContext(code,{...responses,...analytics,serve:fn=>{handle=fn},
+    requireAuth:async()=>({user:{id:classId,role:'STUDENT',isGuest},serviceRoleClient:db})})
+  const call = (action,sessionToken='ok') => handle(new Request('https://example.test/',{method:'POST',
+    body:JSON.stringify({homeworkId:chapterId,sessionToken,action,sessionId:classId})}))
+  assert.equal((await call('init')).status,200)
+  isGuest = true
+  assert.equal((await call('heartbeat')).status,200)
+  assert.equal((await call('init','denied')).status,400)
+  assert.equal(events.length,0)
+  assert.equal((await (await call('init')).json()).data.sessionId,actor)
+  assert.deepEqual(events,[{p_kind:'exam_start',p_event_id:actor,p_document_id:null}])
+})
 
 test('Only admins can mutate, access admin projections or list guest accounts', async()=>{
   for (const role of [null,'guest','student','locked']) {
@@ -66,7 +148,9 @@ test('Practice projects prompts, binds identity and version, and never persists 
     prompt:JSON.stringify({text:'2+2',options:[{text:'3'},{text:'4',isCorrect:true}],explanation:'secret'}),
     explanation:'secret',show_solutions:false}]
   const used = new Set()
+  const recorded = []
   const db = {rpc:async(name,p)=>{
+    if(name==='guest_record_event') { recorded.push(p); return {} }
     if(name==='guest_practice_pool') return {data:rows}
     if(!p.p_once) return {data:true}
     if(used.has(p.p_key)) return {data:false}
@@ -84,6 +168,7 @@ test('Practice projects prompts, binds identity and version, and never persists 
   rows[0].mc_answer = 'B'
   const attempts = await Promise.all([call(submit),call(submit)])
   assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409])
+  assert.deepEqual(recorded,[{p_kind:'practice',p_event_id:start.ticket.id,p_document_id:null}])
   const result = (await attempts.find(r=>r.ok).json()).data
   assert.equal(result.score,10)
   assert.equal(result.feedback[0].answer,undefined)
@@ -102,11 +187,13 @@ test('Guest results use authenticated identity; public downloads require no sess
 
 test('Two daily tabs get one achievement; repeated tickets and revoked questions fail',async()=>{
   const tickets = new Set()
+  const practices = []
   const results = []
   let pool = Array.from({length:5},(_,i)=>({id:crypto.randomUUID(),question_type:'SHORT_ANSWER',
     prompt:`Tính ${i}+1`,points:1,sa_answer:i+1,show_solutions:true}))
   const db = {
     async rpc(name,p) {
+      if(name==='guest_record_event') { practices.push(p.p_event_id); return {} }
       if(name==='guest_practice_pool') return {data:pool}
       if(!p.p_once) return {data:true}
       if(tickets.has(p.p_key)) return {data:false}
@@ -134,6 +221,7 @@ test('Two daily tabs get one achievement; repeated tickets and revoked questions
   assert.equal((await call(a)).status,409)
   pool = []
   assert.equal((await call(c)).status,404)
+  assert.deepEqual(practices.sort(),[a.id,b.id].sort())
 })
 test('Only a verified R2 PDF reaches metadata insert; visibility comes from DB default',async()=>{
   const {request,calls}=fixture('admin')

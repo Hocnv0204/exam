@@ -374,6 +374,8 @@ async function request(endpoint, options = {}) {
   // Authorization nào (cả token user lẫn anon bearer) theo contract verify_jwt=false
   // của function public. `apikey` vẫn giữ nếu env có (chuẩn Supabase client).
   const omitAuthorization = options.omitAuthorization === true
+  // Thống kê chạy nền không được kết thúc phiên đăng nhập của trang chính.
+  const preserveSession = options.preserveSession === true
 
   // If access token is missing but refresh token exists, attempt refresh before sending request
   if (!state.token && !isPublicEndpoint && !omitAuthorization && state.refreshToken) {
@@ -382,7 +384,7 @@ async function request(endpoint, options = {}) {
 
   // If still no token for protected endpoint, logout cleanly
   if (!state.token && !isPublicEndpoint) {
-    logout()
+    if (!preserveSession) logout()
     throw new Error('Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.')
   }
 
@@ -409,6 +411,7 @@ async function request(endpoint, options = {}) {
   delete fetchOptions.skipLoading
   delete fetchOptions.isPublic
   delete fetchOptions.omitAuthorization
+  delete fetchOptions.preserveSession
   delete fetchOptions.allowPartialFailure
   if (!isSilent) {
     showLoading()
@@ -440,7 +443,7 @@ async function request(endpoint, options = {}) {
       }
       if (response.status === 401) {
         if (!isPublicEndpoint) {
-          logout()
+          if (!preserveSession) logout()
           throw new Error('Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.')
         } else {
           throw new Error('Không thể truy cập dữ liệu công khai.')
@@ -462,7 +465,7 @@ async function request(endpoint, options = {}) {
       if (result.details !== undefined && result.details !== null) errWithMeta.details = result.details
       if (response.status === 401 || errMsg.includes('Authorization') || errMsg.includes('Unauthorized')) {
         if (!isPublicEndpoint) {
-          logout()
+          if (!preserveSession) logout()
           throw new Error('Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.')
         }
       }
@@ -863,12 +866,14 @@ export const api = {
       if (value != null && value !== '') search.set(key, value)
     }
     const anonymous = !state.token && ['catalog', 'documents', 'exams'].includes(resource) && !params.admin
-    return request(`guest-portal?${search}`, { ...options, method: 'GET', isPublic: anonymous, omitAuthorization: anonymous })
+    return request(`guest-portal?${search}`, { ...options, method: 'GET', isPublic: anonymous, omitAuthorization: anonymous,
+      preserveSession: resource === 'analytics' })
   },
   guestAction: (action, data = {}, options = {}) => {
-    const anonymous = ['download','preview','start-practice','submit-practice'].includes(action) && !state.token
+    const anonymous = ['download','preview','start-practice','submit-practice','visit'].includes(action) && !state.token
+    if (action === 'download') data = { requestId: globalThis.crypto?.randomUUID?.(), ...data }
     return request('guest-portal', { ...options, method: 'POST', isPublic: anonymous, omitAuthorization: anonymous,
-      body: JSON.stringify({ ...data, action }) })
+      preserveSession: action === 'visit', body: JSON.stringify({ ...data, action }) })
   },
   uploadFile: async (file) => {
     const fileName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '_')}`

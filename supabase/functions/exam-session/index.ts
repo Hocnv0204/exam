@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { requireAuth } from '../../shared/auth-middleware.ts'
+import { recordGuestEvent } from '../../shared/guest-analytics.ts'
 import { handleCors, jsonResponse, errorResponse } from '../../shared/response-helper.ts'
 
 serve(async (req: Request) => {
@@ -58,6 +59,8 @@ serve(async (req: Request) => {
         if (known) return errorResponse(knownMessages[known], 400, null, known)
         return errorResponse('Failed to start exam session', 500)
       }
+      // Phiên có thể được admin mở sẵn. Đếm lần khách thực sự vào, khử trùng theo sessionId ở DB.
+      if (user.isGuest && data?.sessionId) await recordGuestEvent(db, 'exam_start', data.sessionId)
       return jsonResponse(data)
     }
     if (action === 'heartbeat' || action === 'autosave') {

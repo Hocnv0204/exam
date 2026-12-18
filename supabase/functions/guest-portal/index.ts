@@ -5,6 +5,7 @@ import { createServiceRoleClient } from '../../shared/supabase-client.ts'
 import { pageFilters, pdfKey, uuid } from './logic.ts'
 import { createStudentSchema } from '../../shared/validators.ts'
 import { practice } from './practice.ts'
+import { visitRateKey, recordGuestEvent } from '../../shared/guest-analytics.ts'
 
 const invalid = () => errorResponse('Thông tin không hợp lệ.', 400)
 const missing = () => errorResponse('Không tìm thấy nội dung.', 404)
@@ -43,6 +44,13 @@ serve(async req => {
       const resource = params.get('resource') || ''
       const admin = params.get('admin') === 'true'
       if (admin && user?.role !== 'ADMIN') return forbidden()
+      if (resource === 'analytics') {
+        if (!admin) return forbidden()
+        const period = params.get('period') || ''
+        if (!['today', '7d', '30d', 'all'].includes(period)) return invalid()
+        const { data, error } = await db.rpc('guest_analytics', { p_period: period })
+        return error ? failed() : jsonResponse(data, 200, { 'Cache-Control': 'no-store' })
+      }
       if (resource === 'catalog') return jsonResponse({ classes: await catalog(db) })
       if (resource === 'learning') {
         if (!user?.isGuest) return forbidden()
@@ -82,6 +90,17 @@ serve(async req => {
     try { b = JSON.parse(raw) } catch { return invalid() }
     if (!b || typeof b !== 'object' || (b.id !== undefined && !uuid(b.id))) return invalid()
     const { action, id } = b
+    if (action === 'visit') {
+      if ((user && !user.isGuest) || (b.page === 'results' && !user?.isGuest)) return forbidden()
+      if (!uuid(b.sessionId) || !['intro', 'roadmap', 'trial', 'lab', 'library', 'exams', 'results'].includes(b.page)) return invalid()
+      const source = user?.id || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
+      const { data, error } = await db.rpc('guest_record_visit', {
+        p_session_id: b.sessionId, p_page: b.page,
+        p_rate_key: await visitRateKey(source, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''),
+      })
+      if (error) return failed()
+      return data ? jsonResponse({ recorded: true }) : errorResponse('Quá nhiều yêu cầu. Hãy thử lại sau một phút.', 429)
+    }
     if (action === 'preview' && id) {
       const {data,error} = await db.from('guest_documents').select('url').eq('id',id).eq('live',true).maybeSingle()
       if (error) return failed()
@@ -108,9 +127,12 @@ serve(async req => {
         Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '')
     }
     if (action === 'download' && id) {
+      if (b.requestId !== undefined && !uuid(b.requestId)) return invalid()
       const { data, error } = await db.rpc('guest_download', { p_id: id })
       if (error) return failed()
-      return data ? jsonResponse({ url: data }) : missing()
+      if (!data) return missing()
+      if (!user || user.isGuest) await recordGuestEvent(db, 'download', b.requestId ?? crypto.randomUUID(), id)
+      return jsonResponse({ url: data })
     }
     if (user?.role !== 'ADMIN') return forbidden()
     if (action === 'create-account') {
