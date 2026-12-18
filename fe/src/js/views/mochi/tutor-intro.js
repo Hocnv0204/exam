@@ -20,8 +20,8 @@ export function formatScheduleSlot({ day, start, end } = {}) {
   const dayLabel = dayNumber === 7
     ? 'Chủ nhật'
     : (dayNumber >= 1 && dayNumber <= 6 ? `Thứ ${dayNumber + 1}` : '')
-  if (!dayLabel || !start || !end) return ''
-  return `${dayLabel} · ${String(start)}–${String(end)}`
+  if (!dayLabel || !start) return ''
+  return `${dayLabel} · ${start}${end ? `–${end}` : ''}`
 }
 
 export function renderIntroClassesError() {
@@ -66,6 +66,8 @@ export function renderIntroClassCards(data = {}) {
     const schedule = Array.isArray(item?.schedule)
       ? item.schedule.map(formatScheduleSlot).filter(Boolean)
       : []
+    const fee = Number.isFinite(item?.tuitionFee) && item.tuitionFee >= 0
+      ? `${item.tuitionFee.toLocaleString('vi-VN')} đ/buổi` : 'liên hệ'
 
     return `
       <article class="m-intro-class-card">
@@ -80,6 +82,10 @@ export function renderIntroClassCards(data = {}) {
           ${schedule.length > 0
             ? `<ul>${schedule.map(slot => `<li>${escapeHtml(slot)}</li>`).join('')}</ul>`
             : '<span>Lịch học: liên hệ</span>'}
+        </div>
+        <div class="m-intro-student-count">
+          <i class="fa-solid fa-wallet" aria-hidden="true"></i>
+          <span>Học phí: <strong>${fee}</strong></span>
         </div>
         <div class="m-intro-student-count">
           <i class="fa-solid fa-user-group" aria-hidden="true"></i>

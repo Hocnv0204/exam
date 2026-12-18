@@ -12,7 +12,8 @@ export interface IntroClassItem {
   name: string
   gradeBlock: string
   description: string | null
-  schedule: ScheduleItem[]
+  schedule: Array<Omit<ScheduleItem, 'end'> & { end: string | null }>
+  tuitionFee: number | null
   maxStudents: number | null
   activeStudents: number
   sessionsHeld: number
@@ -178,7 +179,18 @@ export function mapIntroRows(rows: any[], totalActiveStudents?: unknown): IntroP
     const name = String(row.name ?? '')
     const gradeBlock = String(row.grade_block ?? row.gradeBlock ?? '')
     const description = row.description !== undefined && row.description !== null ? String(row.description) : null
-    const schedule = normalizeSchedule(row.schedule)
+    const slots = Array.isArray(row.class_schedule_slots) ? row.class_schedule_slots : []
+    const weekly = slots.flatMap((slot: any) => {
+      const day = slot?.weekday
+      const start = String(slot?.start_time ?? '').slice(0, 5)
+      const end = slot?.end_time == null ? null : String(slot.end_time).slice(0, 5)
+      if (!Number.isInteger(day) || day < 1 || day > 7 || !TIME_REGEX.test(start)
+        || (end !== null && (!TIME_REGEX.test(end) || end <= start))) return []
+      return [{ day, start, end }]
+    }).sort((a: ScheduleItem,b: ScheduleItem) => a.day - b.day || a.start.localeCompare(b.start))
+    const schedule = weekly.length ? weekly : normalizeSchedule(row.schedule)
+    const fee = Number(row.tuition_fee)
+    const tuitionFee = row.tuition_fee != null && Number.isFinite(fee) && fee >= 0 ? fee : null
 
     const rawMax = row.max_students ?? row.maxStudents
     const maxStudents = typeof rawMax === 'number' && Number.isFinite(rawMax) ? rawMax : null
@@ -194,6 +206,7 @@ export function mapIntroRows(rows: any[], totalActiveStudents?: unknown): IntroP
       gradeBlock,
       description,
       schedule,
+      tuitionFee,
       maxStudents,
       activeStudents,
       sessionsHeld,

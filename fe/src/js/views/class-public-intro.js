@@ -14,7 +14,7 @@ function dayOptions(selectedDay) {
 
 function renderScheduleRows(schedule) {
   if (!schedule.length) {
-    return `<p class="ap-public-intro-empty">Chưa có lịch — trang giới thiệu sẽ hiện 'Lịch học: liên hệ'</p>`
+    return `<p class="ap-public-intro-empty">Nếu lớp chưa có lịch học hằng tuần và lịch dự phòng, trang giới thiệu sẽ hiện 'Lịch học: liên hệ'</p>`
   }
 
   return schedule.map((slot, index) => `
@@ -115,13 +115,13 @@ export function renderClassPublicIntroCard(currentClass = {}) {
         <input type="checkbox" id="class-public-listed" ${currentClass.publicListed === true ? 'checked' : ''}>
         <span class="ap-public-intro-toggle-copy">
           <strong>Hiện lớp này trên trang giới thiệu công khai</strong>
-          <small>Khách xem được tên lớp, lịch học và số học sinh đang theo học (không hiện tên học sinh).</small>
+          <small>Khách xem được tên lớp, lịch học, học phí mỗi buổi và số học sinh đang theo học (không hiện tên học sinh).</small>
         </span>
       </label>
 
       <div class="ap-public-intro-section">
         <div class="ap-public-intro-section-head">
-          <strong>Lịch học công khai</strong>
+          <strong>Lịch học công khai dự phòng (chỉ dùng khi lớp chưa có lịch hằng tuần)</strong>
           <button type="button" id="btn-add-public-intro-slot" class="btn-secondary" ${schedule.length >= 7 ? 'disabled hidden' : ''}>
             <i class="fa-solid fa-plus" aria-hidden="true"></i> Thêm khung giờ
           </button>

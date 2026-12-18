@@ -8,6 +8,16 @@ import {
 
 console.log('Running test-public-intro-logic.mjs...')
 
+const weekly = mapIntroRows([{
+  tuition_fee: '125000', schedule: [{day: 2, start: '11:00', end:'12:00'}],
+  class_schedule_slots: [
+    {weekday: 7, start_time:'19:00:00', end_time:null, note:'private'},
+    {weekday: 1, start_time:'08:00:00', end_time:'09:30:00'}
+  ]
+}]).classes[0]
+assert.equal(weekly.tuitionFee,125000)
+assert.deepEqual(weekly.schedule,[{day:1,start:'08:00',end:'09:30'},{day:7,start:'19:00',end:null}])
+
 const validClassId = '11111111-2222-4333-8444-555555555555'
 
 // =========================================================================

@@ -33,6 +33,7 @@ test('formatScheduleSlot định dạng thứ trong tuần và Chủ nhật', ()
   assert.equal(formatScheduleSlot({ day: 1, start: '19:30', end: '21:00' }), 'Thứ 2 · 19:30–21:00')
   assert.equal(formatScheduleSlot({ day: 6, start: '08:00', end: '09:30' }), 'Thứ 7 · 08:00–09:30')
   assert.equal(formatScheduleSlot({ day: 7, start: '14:00', end: '16:00' }), 'Chủ nhật · 14:00–16:00')
+  assert.equal(formatScheduleSlot({ day: 7, start: '14:00', end: null }), 'Chủ nhật · 14:00')
 })
 
 test('renderIntroClassCards escape dữ liệu API và hiển thị tổng quan', () => {
@@ -44,6 +45,7 @@ test('renderIntroClassCards escape dữ liệu API và hiển thị tổng quan'
       description: '<img src=x onerror=alert(1)>',
       schedule: [{ day: 1, start: '19:30', end: '21:00' }],
       activeStudents: 4,
+      tuitionFee: 125000,
       sessionsHeld: 3
     }]
   })
@@ -54,6 +56,7 @@ test('renderIntroClassCards escape dữ liệu API và hiển thị tổng quan'
   assert.match(html, /Thứ 2 · 19:30–21:00/)
   assert.match(html, /<strong>1<\/strong> lớp đang mở/)
   assert.match(html, /Đã học 3 buổi/)
+  assert.match(html, /125\.000 đ\/buổi/)
 })
 
 test('renderIntroClassCards tính chỗ còn lại và trạng thái đủ sĩ số', () => {

@@ -26,7 +26,20 @@ serve(async (req: Request) => {
     // Tổng học sinh lỗi thì vẫn trả danh sách lớp (dự phòng cộng dồn theo lớp trong mapIntroRows).
     if (totalRes.error) console.error('fn_public_active_student_total rpc error:', totalRes.error)
 
-    const payload = mapIntroRows(classesRes.data || [], totalRes.error ? undefined : totalRes.data)
+    const rows = classesRes.data || []
+    const details = rows.length ? await serviceRoleClient.from('classes')
+      .select('id,tuition_fee,class_schedule_slots(weekday,start_time,end_time)')
+      .in('id', rows.map((row: {class_id: string}) => row.class_id))
+      .eq('public_listed', true).eq('is_archived', false)
+      : { data: [], error: null }
+    if (details.error) {
+      console.error('public-intro class schedule:', details.error.code)
+      return errorResponse('Không tải được lịch học và học phí', 500)
+    }
+    const byId = new Map(details.data.map(item => [item.id, item]))
+    const payload = mapIntroRows(rows.filter((row: {class_id: string}) => byId.has(row.class_id))
+      .map((row: {class_id: string}) => ({ ...row, ...byId.get(row.class_id) })),
+      totalRes.error ? undefined : totalRes.data)
     return jsonResponse(payload, 200, {
       'Cache-Control': 'public, max-age=300',
     })
