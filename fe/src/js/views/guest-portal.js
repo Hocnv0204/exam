@@ -1,6 +1,7 @@
 import { api } from '../api.js'
 import { state } from '../state.js'
 import { getStudentTheme } from '../theme.js'
+import { isMochiUI } from '../ui-flag.js'
 import { escapeHtml } from '../utils/download-helper.js'
 import { renderMascot } from '../components/mascot.js'
 import { renderMochiPublicTopbar, bindMochiPublicTopbar } from '../components/mochi-public-topbar.js'
@@ -58,23 +59,57 @@ export function renderGuestPortalView() {
   </div>`
 }
 
-function filters(resource, classes, params, member) {
+// HSA/TSA vẫn dùng chương của từng môn để giữ nguyên liên kết và bộ lọc API.
+function libraryTracks(classes, grade) {
+  const tracks = [{ code: 'HSA', icon: 'graduation-cap' }, { code: 'TSA', icon: 'brain' }]
+  return tracks.map(track => {
+    const branches = []
+    for (const subject of classes) {
+      if (subject.grade !== grade) continue
+      const chapter = subject.chapters.find(ch => ch.name.trim().split(/[\s(]/, 1)[0].toUpperCase() === track.code)
+      if (chapter) branches.push({ subject, chapter })
+    }
+    return { ...track, branches }
+  }).filter(track => track.branches.length)
+}
+
+const subjectIcon = c => c.subject === 'Hóa' ? 'flask' : 'square-root-variable'
+const selectedTrack = (tracks, chapterId) => tracks.find(t => t.branches.some(b => b.chapter.id === chapterId))
+
+function libraryMenu(chapters, tracks, activeTrack, { classId, chapterId, lessonId }) {
+  const lessonList = chapter => `<div class="gp-lessons"><button type="button" data-lesson="" aria-pressed="${!lessonId}">Cả chương</button>
+    ${chapter.lessons.map((l, j) => `<button type="button" data-lesson="${esc(l.id)}" aria-pressed="${l.id === lessonId}">Bài ${j + 1}. ${esc(l.name)}</button>`).join('')}</div>`
+  if (activeTrack) {
+    const chapter = chapters.find(ch => ch.id === chapterId)
+    return `<h4>${esc(chapter.name)}</h4>
+      ${activeTrack.branches.map(({ subject }) => `<button type="button" data-branch="${esc(subject.id)}" aria-pressed="${subject.id === classId}">
+        ${icon(subjectIcon(subject))}${label(subject)}</button>`).join('')}
+      ${chapter.lessons.length ? lessonList(chapter) : ''}`
+  }
+  const regular = chapters.filter(ch => !selectedTrack(tracks, ch.id))
+  if (!regular.length) return ''
+  return `<h4>Chương &amp; bài học</h4>
+    ${regular.map((c, i) => {
+      const open = chapterId === c.id
+      return `<button type="button" data-chapter="${esc(c.id)}" aria-expanded="${open}">
+        ${icon(open ? 'chevron-down' : 'chevron-right')}<span>${i + 1}. ${esc(c.name)}</span></button>
+        ${open ? lessonList(c) : ''}`
+    }).join('')}`
+}
+
+function filters(resource, classes, params, member, tracks) {
   const { grade, classId, chapterId, lessonId, kind, sort, q, status, scoreBand } = params
   const library = resource === 'documents'
   const current = classes.find(c => c.id === classId)
   const chapters = current?.chapters || []
-  const tab = (id, text, symbol) => `<button type="button" data-class="${esc(id)}" aria-pressed="${id === classId}">${library ? icon(symbol) : ''}${text}</button>`
+  const activeTrack = selectedTrack(tracks, chapterId)
+  const tab = (id, text, symbol) => `<button type="button" data-class="${esc(id)}" aria-pressed="${!activeTrack && id === classId}">${library ? icon(symbol) : ''}${text}</button>`
   const tabs = tab('', 'Tất cả môn', 'table-cells-large') + classes.filter(c => c.grade === grade)
-    .map(c => tab(c.id, label(c), c.subject === 'Hóa' ? 'flask' : 'square-root-variable')).join('')
-  const subjects = library ? `<aside class="gp-panel gp-side"><h3>Môn học</h3>${tabs}
-    ${chapters.length ? '<h4>Chương &amp; bài học</h4>' : ''}
-    ${chapters.map((c, i) => {
-      const open = chapterId === c.id
-      return `<button type="button" data-chapter="${esc(c.id)}" aria-expanded="${open}">
-        ${icon(open ? 'chevron-down' : 'chevron-right')}<span>${i + 1}. ${esc(c.name)}</span></button>
-        ${open ? `<div class="gp-lessons"><button type="button" data-lesson="" aria-pressed="${!lessonId}">Cả chương</button>
-          ${c.lessons.map((l, j) => `<button type="button" data-lesson="${esc(l.id)}" aria-pressed="${l.id === lessonId}">Bài ${j + 1}. ${esc(l.name)}</button>`).join('')}</div>` : ''}`
-    }).join('')}</aside>` : `<div class="gp-tabs">${tabs}</div>`
+    .map(c => tab(c.id, label(c), subjectIcon(c))).join('')
+  const trackTabs = tracks.map(t => `<button type="button" data-track="${t.code}" aria-pressed="${t === activeTrack}">
+    ${icon(t.icon)}${t.code}</button>`).join('')
+  const subjects = library ? `<aside class="gp-panel gp-side"><h3>Môn học</h3>${tabs}${trackTabs}
+    ${libraryMenu(chapters, tracks, activeTrack, params)}</aside>` : `<div class="gp-tabs">${tabs}</div>`
   const tools = `<label class="gp-search">${icon('magnifying-glass')}
     <input type="search" aria-label="Tìm kiếm" maxlength="150" value="${esc(q)}" placeholder="${library ? 'Tìm tài liệu theo tên, chương hoặc bài…' : 'Tìm đề thi…'}"></label>
     ${library ? select('kind', 'Loại tài liệu', [['', 'Tất cả loại'], ...Object.entries(kinds)], kind)
@@ -241,7 +276,7 @@ export function bindGuestPortalEvents() {
   for (const key of ['id','classId','chapterId','lessonId']) params[key] = selection.get(key) || ''
   if (params.id) params.grade = ''
   else if (['11','12'].includes(url.get('grade'))) params.grade = Number(url.get('grade'))
-  let classes, request, timer, items = []
+  let classes, request, timer, items = [], tracks = []
   const learning = bindLearning(root, member, active, params, () => items)
   function leaveSharedLink() {
     if (params.id && !params.grade) params.grade = savedGrade()
@@ -261,11 +296,12 @@ export function bindGuestPortalEvents() {
     const grade = root.querySelector('[data-filter=grade]')
     if (grade) grade.value = String(params.grade || savedGrade())
     const focused = document.activeElement
-    const { subjects, tools } = filters(resource, classes, params, member)
+    tracks = resource === 'documents' && isMochiUI() ? libraryTracks(classes, params.grade) : []
+    const { subjects, tools } = filters(resource, classes, params, member, tracks)
     root.querySelector('[data-subjects]').innerHTML = subjects
     root.querySelector('[data-tools]').innerHTML = tools
     // Giữ vị trí bàn phím khi thay nhánh chương/bài.
-    for (const attr of ['data-class', 'data-chapter', 'data-lesson']) {
+    for (const attr of ['data-class', 'data-track', 'data-branch', 'data-chapter', 'data-lesson']) {
       if (focused?.hasAttribute(attr)) root.querySelector(`[${attr}="${CSS.escape(focused.getAttribute(attr))}"]`)?.focus()
     }
   }
@@ -359,7 +395,12 @@ export function bindGuestPortalEvents() {
       params.page = Number(d.page)
       return load(true)
     }
-    if ('class' in d) Object.assign(params, { classId: d.class, chapterId: '', lessonId: '' })
+    if ('track' in d || 'branch' in d) {
+      const track = d.track ? tracks.find(t => t.code === d.track) : selectedTrack(tracks, params.chapterId)
+      const branch = track?.branches.find(b => b.subject.id === (d.branch || params.classId)) || track?.branches[0]
+      if (!branch) return
+      Object.assign(params, { classId: branch.subject.id, chapterId: branch.chapter.id, lessonId: '' })
+    } else if ('class' in d) Object.assign(params, { classId: d.class, chapterId: '', lessonId: '' })
     else if ('chapter' in d) Object.assign(params, { chapterId: params.chapterId === d.chapter ? '' : d.chapter, lessonId: '' })
     else if ('lesson' in d) params.lessonId = d.lesson
     else if ('reset' in d) Object.assign(params, defaults, { scoreBand: '', status: '' })

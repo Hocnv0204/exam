@@ -150,3 +150,65 @@ test('Đổi lớp khi đang tải: bỏ kết quả cũ kể cả khi API khôn
   assert.doesNotMatch(list.innerHTML, /Lớp 12|<script>/)
   assert.match(list.innerHTML, /Lớp 11/)
 })
+
+test('HSA và TSA mỗi kỳ thi có một mục ngang cấp với môn, đổi môn giữ kỳ thi', async t => {
+  const original = { hash: location.hash, user: state.user }
+  t.after(() => {
+    location.hash = original.hash
+    state.user = original.user
+  })
+  state.user = null
+  location.hash = '#guest-library'
+  const listeners = {}
+  const subjects = {}, tools = {}, list = {}
+  const root = {
+    isConnected: true,
+    dataset: { resource: 'documents' },
+    addEventListener: (name, fn) => { listeners[name] = fn },
+    querySelectorAll: () => [],
+    querySelector: selector => ({ '[data-list]': list, '[data-tools]': tools, '[data-subjects]': subjects })[selector]
+  }
+  t.mock.method(document, 'querySelector', () => root)
+  const tracks = id => [
+    { id: `${id}-hsa`, name: 'HSA (Đánh giá năng lực)', lessons: [] },
+    { id: `${id}-tsa`, name: 'TSA (Đánh giá tư duy)', lessons: [] }
+  ]
+  const classes = [
+    { id: 'toan', subject: 'Toán', grade: 12, chapters: [
+      { id: 'ham-so', name: 'Hàm số', lessons: [] }, ...tracks('toan')
+    ] },
+    { id: 'hoa', subject: 'Hóa', grade: 12, chapters: tracks('hoa') },
+    { id: 'toan11', subject: 'Toán', grade: 11, chapters: [] }
+  ]
+  let query
+  t.mock.method(api, 'guestList', async (resource, params) => {
+    if (resource === 'catalog') return { classes }
+    if (resource === 'documents') query = params
+    return { items: [], total: 0 }
+  })
+  const click = dataset => listeners.click({ target: { closest: () => ({ dataset }) } })
+  const values = attr => [...subjects.innerHTML.matchAll(new RegExp(`data-${attr}="([^"]*)"`, 'g'))].map(m => m[1])
+
+  await bindGuestPortalEvents()
+  assert.deepEqual(values('track'), ['HSA', 'TSA'])
+  await click({ class: 'toan' })
+  assert.deepEqual(values('chapter'), ['ham-so'])
+
+  await click({ track: 'TSA' })
+  assert.deepEqual([query.classId, query.chapterId], ['toan', 'toan-tsa'])
+  assert.deepEqual(values('branch'), ['toan', 'hoa'])
+  assert.match(subjects.innerHTML, /data-track="TSA"[^>]*aria-pressed="true"/)
+  assert.doesNotMatch(subjects.innerHTML, /data-(class=|track="HSA")[^>]*aria-pressed="true"/)
+
+  await click({ branch: 'hoa' })
+  assert.deepEqual([query.classId, query.chapterId], ['hoa', 'hoa-tsa'])
+  await click({ track: 'HSA' })
+  assert.deepEqual([query.classId, query.chapterId], ['hoa', 'hoa-hsa'])
+
+  listeners.change({ target: { dataset: { filter: 'grade' }, value: '11' } })
+  assert.equal(query.grade, 11)
+  assert.equal(query.classId, undefined)
+  assert.equal(query.chapterId, undefined)
+  assert.equal(query.lessonId, undefined)
+  assert.doesNotMatch(subjects.innerHTML, /data-track=|data-branch=/)
+})

@@ -317,7 +317,7 @@
   .gp-library { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .gp-side { padding: 12px; }
   .gp-side h3 { display: none; }
-  .gp-side [data-class] { width: auto; }
+  .gp-side :is([data-class], [data-track], [data-branch]) { width: auto; }
   .gp-cards:not(.gp-stats) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gp-header nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .gp-header nav :is(a, summary) { white-space: normal; text-align: center; }
@@ -345,5 +345,5 @@
   .gp-stats .gp-panel { padding: 12px 8px; display: flex; flex-direction: column; justify-content: space-between; }
   .gp-stats strong { font-size: 22px; }
   .gp-stats small { font-size: 12px; }
-  .gp-side [data-class], .gp-tabs button { padding: 5px 8px; font-size: 13px; }
+  .gp-side :is([data-class], [data-track], [data-branch]), .gp-tabs button { padding: 5px 8px; font-size: 13px; }
 }
