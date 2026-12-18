@@ -877,10 +877,12 @@ html[data-admin-ui="pro"] #modal-container .ap-hw-preview-modal :is(.ap-hw-pq-te
   line-height: 1.65;
   color: var(--ap-ink) !important;
   overflow-wrap: anywhere;
-  /* Công thức không thể ngắt dòng chỉ cuộn trong câu hoặc đáp án đó. */
+  padding-block: 0.2em;
+}
+
+html[data-admin-ui="pro"] #modal-container .ap-hw-preview-modal .ap-hw-pq-text {
   overflow-x: auto;
   overflow-y: hidden;
-  padding-block: 0.2em;
 }
 
 /* KaTeX/mhchem dùng ký tự trong suốt để căn chỉ số; không ép màu bên trong công thức. */
@@ -951,6 +953,27 @@ html[data-admin-ui="pro"] #modal-container .ap-hw-preview-modal .ap-hw-pq-opt-te
   flex: 1;
   min-width: 0;
   font-size: 14.5px;
+}
+
+/* KaTeX có thể gom cả chuỗi phản ứng vào một .base không ngắt dòng. */
+html[data-admin-ui="pro"] .ap-hw-preview-modal .ap-hw-pq-opt-text .katex {
+  white-space: normal;
+}
+
+html[data-admin-ui="pro"] .ap-hw-preview-modal .ap-hw-pq-opt-text .katex-html > .base {
+  display: inline;
+  white-space: normal;
+}
+
+/* Với mhchem, chỉ ngắt giữa các nhóm để điện tích và chỉ số đi cùng nguyên tố. */
+html[data-admin-ui="pro"] .ap-hw-preview-modal .ap-hw-pq-opt-text .base > .mord:has(> .x-arrow, > .mord > .mathrm) {
+  white-space: nowrap;
+}
+
+html[data-admin-ui="pro"] .ap-hw-preview-modal .ap-hw-pq-opt-text .base > .mord > :is(.x-arrow, .mbin, .mord:has(> .mathrm))::before,
+html[data-admin-ui="pro"] .ap-hw-preview-modal .ap-hw-pq-opt-text .base > .mord > :is(.x-arrow, .mbin)::after {
+  content: "\200B";
+  white-space: normal;
 }
 
 @media (max-width: 640px) {
