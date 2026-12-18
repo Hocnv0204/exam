@@ -39,7 +39,7 @@ export function renderMochiPublicTopbar({ active = '' } = {}) {
           </a>`).join('')}</div>
       </details>
       ${link('trial?tab=lessons', 'Bài học thử', 'wand-magic-sparkles')}
-      ${link('guest-library', 'Tài liệu học tập', 'book-open')}
+      ${link('guest-library', 'Tài liệu miễn phí', 'book-open')}
       ${isMochiUI() ? link('chem-lab', 'Thí nghiệm', 'flask') : ''}
       ${link('guest-exams', 'Phòng thi', 'file-pen')}
       ${guest ? link('guest-results', 'Kết quả thi', 'chart-column') : ''}

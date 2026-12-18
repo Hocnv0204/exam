@@ -2,8 +2,9 @@
 .m-roadmap .gp-header {
   position: relative;
   z-index: 50;
-  background: #201c39;
-  color: #faf9ff;
+  background: var(--m-surface);
+  color: var(--m-ink);
+  border-bottom: 1px solid var(--m-line);
   font: 700 14px/1.4 var(--fb);
 }
 .gp-bar, .gp-header nav, .gp-actions, .gp-header :is(a, summary, button) {
@@ -26,7 +27,7 @@
   border-radius: 12px;
   background: transparent;
   font: inherit;
-  color: #e0dcf6;
+  color: var(--m-ink);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -35,18 +36,19 @@
 }
 .gp-header summary::-webkit-details-marker { display: none; }
 .gp-header :is(a, summary):hover, .gp-header :is([aria-current], .gp-current, details[open] summary) {
-  background: #3c335e;
-  color: white;
+  background: var(--m-accent-soft);
+  color: var(--m-accent);
 }
-.gp-header :is([aria-current], .gp-current) { box-shadow: inset 0 0 0 1px #716097; }
-.gp-header nav > :is(a, details) i, .gp-actions summary i { color: #c4afff; }
-.gp-header .gp-logo { font: 900 25px var(--fb); letter-spacing: -.04em; color: white; padding: 0; }
+.gp-header :is([aria-current], .gp-current) { box-shadow: inset 0 0 0 1px var(--m-accent); }
+.gp-header nav > :is(a, details) i, .gp-header .gp-actions summary i { color: var(--m-accent); }
+.gp-header .gp-logo { font: 900 25px var(--fb); letter-spacing: -.04em; color: var(--m-ink); padding: 0; }
+.gp-header .gp-actions { margin-top: 0; flex-wrap: nowrap; }
 .gp-logo .m-mascot { animation: none; --m-ink: #282344; --m-surface: white; --m-block: transparent; }
 .gp-header .gp-login, .gp-avatar {
-  background: #c4afff;
-  color: #211c3b;
+  background: var(--m-accent);
+  color: var(--m-accent-ink);
 }
-.gp-header .gp-login:hover { background: #dfd2ff; color: #211c3b; }
+.gp-header .gp-login:hover { background: var(--m-accent-soft); color: var(--m-ink); }
 .gp-avatar { border-radius: 50%; width: 33px; line-height: 33px; text-align: center; }
 .gp-name { max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
 .gp-header details { position: relative; }
@@ -322,6 +324,19 @@
   .gp-header nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .gp-header nav :is(a, summary) { white-space: normal; text-align: center; }
   .gp-header .gp-menu a { text-align: left; }
+  .gp-header nav > a[href="#guest-library"] {
+    background: var(--m-accent2-soft);
+    color: color-mix(in srgb, var(--m-accent2) 72%, var(--m-ink));
+    font-weight: 900;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+  .gp-header nav > a[href="#guest-library"] i { color: inherit; }
+  .gp-header nav > a[href="#guest-library"][aria-current] {
+    background: var(--m-accent2);
+    color: var(--m-accent-ink);
+    box-shadow: none;
+  }
 }
 @media (max-width: 620px) {
   .gp-header .gp-logo { font-size: 20px; gap: 3px; }

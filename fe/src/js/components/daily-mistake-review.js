@@ -12,6 +12,20 @@ const markdown = text => renderMarkdown(text, { escapeMath: escapeHtml })
 const busy = () => document.querySelector('#active-modal-backdrop, .m-tour, #newbie-tour-overlay')
 
 export function renderReviewStatus(s) {
+  if (s.subjects?.length > 1) {
+    return `<fieldset class="dr-subjects"><legend>Hôm nay bạn muốn ôn môn nào?</legend>
+      ${s.subjects.map((item, index) => {
+        const available = item.total > item.done
+        const info = !item.total ? 'Không có câu cần ôn' : !available ? 'Đã hoàn thành'
+          : [item.mc && `${item.mc} trắc nghiệm`, (item.total - item.mc) && `${item.total - item.mc} đúng/sai`].filter(Boolean).join(' · ')
+        return `<label class="dr-option">
+          <input type="radio" name="review-subject" value="${index}" ${available ? '' : 'disabled'}>
+          <span><strong>${escapeHtml(item.subject)}</strong><small>${info}</small></span>
+          ${item.total ? `<b>${item.done}/${item.total}</b>` : ''}
+        </label>`
+      }).join('')}
+    </fieldset>`
+  }
   if (!s.total) return '<p>Hôm nay bạn không còn câu nào cần ôn.</p>'
   const complete = s.done === s.total
   const counts = complete
@@ -19,7 +33,7 @@ export function renderReviewStatus(s) {
     : [[s.mc, 'Trắc nghiệm'], [s.total - s.mc, 'Đúng / Sai']].filter(([n]) => n)
   return `<div class="dr-status">
     ${renderMascot({ mood: complete ? 'happy' : 'wink', size: 84 })}
-    <strong>${complete ? 'Hoàn thành bài ôn hôm nay!' : `Còn ${s.total - s.done} câu cần ôn hôm nay`}</strong>
+    <strong>${s.subject ? `${escapeHtml(s.subject)} · ` : ''}${complete ? 'Hoàn thành bài ôn hôm nay!' : `Còn ${s.total - s.done} câu cần ôn hôm nay`}</strong>
     <p>${complete ? 'Hẹn gặp lại bạn vào ngày mai.' : 'Luyện lại các câu Nhận biết và Thông hiểu bạn chưa làm đúng.'}</p>
     <div class="dr-counts">${counts.map(([n, label]) => `<span><b>${n}</b>${label}</span>`).join('')}</div>
     <label>Tiến độ hôm nay · ${s.done}/${s.total}<progress max="${s.total}" value="${s.done}"></progress></label>
@@ -48,7 +62,7 @@ export function renderReviewQuestion(s, feedback = null) {
       ${feedback.key ? `<p>Đáp án: ${describe(feedback.key)}</p>` : ''}
     </div>${feedback.explanation ? `<section><strong>Lời giải</strong><div>${markdown(feedback.explanation)}</div></section>` : ''}`
   }
-  return `<div class="dr-meta"><strong>Câu ${s.done + 1}/${s.total}</strong><span>${q.level === 'NHAN_BIET' ? 'Nhận biết' : 'Thông hiểu'}</span><span>Lần luyện ${q.attempt}/5</span></div>
+  return `<div class="dr-meta"><strong>${s.subject ? `${escapeHtml(s.subject)} · ` : ''}Câu ${s.done + 1}/${s.total}</strong><span>${q.level === 'NHAN_BIET' ? 'Nhận biết' : 'Thông hiểu'}</span><span>Lần luyện ${q.attempt}/5</span></div>
     <progress aria-label="Tiến độ" max="${s.total}" value="${s.done + Number(!!feedback)}"></progress>
     <div class="dr-stem">${markdown(q.text)}${image}</div>
     <form class="dr-choices">${choices}</form>${result}`
@@ -82,9 +96,11 @@ function showReview(button, initial, version) {
     action.hidden = !label
     action.textContent = label
     action.disabled = false
-    action.onclick = async () => {
+    const handler = async () => {
       if (!current() || action.disabled) return
       action.disabled = true
+      const picker = body.querySelector('.dr-subjects')
+      if (picker) picker.disabled = true
       error.textContent = ''
       try {
         await next()
@@ -94,19 +110,42 @@ function showReview(button, initial, version) {
           error.scrollIntoView({ block: 'nearest' })
         }
       } finally {
-        if (current()) action.disabled = false
+        if (picker) picker.disabled = false
+        if (current() && action.onclick === handler) action.disabled = false
       }
     }
+    action.onclick = handler
     renderMath(body)
     body.parentElement.scrollTop = 0
     body.focus({ preventScroll: true })
   }
-  async function start() {
-    const s = await api.dailyMistakeReview({ action: 'start' }, signal)
-    if (current()) question(s)
+  let multiple = false
+  async function reload() {
+    const status = await api.dailyMistakeReview({ action: 'status' }, signal)
+    if (current()) choose(status)
+  }
+  function choose(status) {
+    multiple = status.subjects?.length > 1
+    let subject = status.subject
+    screen(renderReviewStatus(status), status.done < status.total ? (multiple || !status.done ? 'Làm bài' : 'Làm tiếp') : '', async () => {
+      const s = await api.dailyMistakeReview({ action: 'start', subject }, signal)
+      if (!current()) return
+      if (s.stale) return reload()
+      if (s.subjects?.length > 1) return choose(s)
+      question(s)
+    })
+    if (multiple) {
+      action.disabled = true
+      body.querySelector('.dr-subjects').onchange = event => {
+        const item = status.subjects[event.target.value]
+        subject = item.subject
+        action.textContent = item.done ? 'Làm tiếp' : 'Làm bài'
+        action.disabled = false
+      }
+    }
   }
   function question(s) {
-    if (!s.question) return screen(renderReviewStatus(s), '')
+    if (!s.question) return screen(renderReviewStatus(s), multiple ? 'Chọn môn khác' : '', reload)
     const q = s.question
     screen(renderReviewQuestion(s), 'Kiểm tra', async () => {
       const form = body.querySelector('form')
@@ -117,11 +156,11 @@ function showReview(button, initial, version) {
       form.inert = true
       let response
       try {
-        response = await api.dailyMistakeReview({ action: 'answer', id: q.id, day: s.day, value }, signal)
+        response = await api.dailyMistakeReview({ action: 'answer', id: q.id, day: s.day, subject: s.subject, value }, signal)
       } finally { form.inert = false }
       if (!current()) return
       if (response.stale) {
-        screen('<p>Đã sang ngày mới hoặc đề đã thay đổi. Câu vừa rồi không mất lượt.</p>', 'Tải bài ôn', start)
+        screen('<p>Đã sang ngày mới hoặc đề đã thay đổi. Câu vừa rồi không mất lượt.</p>', 'Tải bài ôn', reload)
         return
       }
       const f = response.feedback
@@ -133,7 +172,7 @@ function showReview(button, initial, version) {
       body.querySelector('.dr-feedback').scrollIntoView({ block: 'nearest' })
     })
   }
-  screen(renderReviewStatus(initial), initial.done < initial.total ? (initial.done ? 'Làm tiếp' : 'Làm bài') : '', start)
+  choose(initial)
 }
 
 // Only a fresh student login sets dailyReviewPending. A route change leaves it

@@ -1,8 +1,11 @@
 # 015 — Ôn lỗi sai NB/TH hằng ngày
 
-Trạng thái: đã duyệt triển khai với quy tắc bù chéo 16/4.
+Trạng thái: đã duyệt giới hạn A — tối đa 20 câu mỗi môn mỗi ngày, bù chéo 16/4 trong từng môn.
 
 ## Trải nghiệm học sinh
+
+- Nếu học nhiều môn, chọn môn trước khi làm. Nhóm các lớp cùng môn theo `grade_block` bỏ hậu tố khối (Toán-11 và Toán-12 là Toán). Một môn thì bỏ qua bước chọn. Hiển thị số câu theo loại, tiến độ và trạng thái từng môn; không cho chọn môn hết câu hoặc đã hoàn thành.
+- Bộ câu, tiến độ và tổng kết độc lập theo môn. Sau tổng kết có thể chọn môn khác. Đăng nhập vẫn nhắc khi còn ít nhất một môn chưa hoàn thành. Các quy tắc chọn câu và chốt bộ ngày bên dưới áp dụng riêng cho từng môn.
 
 - Sau khi đăng nhập thành công, học sinh chính thức có câu đủ điều kiện thấy lời nhắc **Chinh phục lỗi sai** với số câu còn lại và tiến độ hôm nay. Hai nút **Đóng** và **Làm bài** (hoặc **Làm tiếp**).
 - Đóng lời nhắc không tính lượt. Không nhắc lại khi đổi trang, tải lại hay làm mới token trong phiên. Đăng nhập lần tiếp theo vẫn nhắc nếu còn câu. Có nút mở lại từ trang học sinh trong cùng phiên.

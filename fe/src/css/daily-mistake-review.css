@@ -59,6 +59,12 @@ html:not([data-ui="mochi"]) .dr-dialog .m-mascot {
   margin: 0;
 }
 .dr-dialog .dr-option span { min-width: 0; }
+.dr-dialog .dr-subjects { margin: 0; padding: 0; }
+.dr-dialog .dr-subjects legend { font-size: 18px; font-weight: 800; }
+.dr-dialog .dr-subjects .dr-option { margin-top: 12px; padding: 14px; }
+.dr-dialog .dr-subjects .dr-option:has(:disabled) { cursor: default; opacity: .75; }
+.dr-dialog .dr-subjects small { display: block; }
+.dr-dialog .dr-subjects b { margin-left: auto; white-space: nowrap; }
 .dr-dialog .dr-option input { width: 18px; height: 18px; flex: none; accent-color: var(--dr-accent); }
 .dr-dialog .dr-option:has(:checked) { border-color: var(--dr-accent); background: var(--dr-soft); color: var(--m-ink, #1e293b); }
 .dr-dialog .dr-feedback, .dr-dialog .dr-error:not(:empty) {

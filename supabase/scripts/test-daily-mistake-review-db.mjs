@@ -13,10 +13,13 @@ const call = body => review(body, rpc)
 const start = () => call({ action: 'start' })
 const answer = (s, value) => call({ action: 'answer', day: s.day, id: s.question.id, value, correct: true })
 const migrate = await readFile(new URL('../migrations/20261218010000_daily_mistake_review.sql', import.meta.url),'utf8')
+const subjects = await readFile(new URL('../migrations/20261218020000_daily_review_subjects.sql', import.meta.url),'utf8')
 await db.exec(`
   create role anon; create role authenticated; create role service_role;
   create table profiles(id uuid primary key, role text, is_guest boolean, is_locked boolean);
   create table student_classes(student_id uuid,class_id int,status text);
+  create table classes(id int,grade_block text);
+  insert into classes values (1,'Toán-11'),(2,'Hóa-12'),(3,'Toán-12');
   create table lessons(id int,chapter_id int,is_trial boolean);
   create table chapters(id int,class_id int);
   create table homeworks(id int,lesson_id int,type text,is_published boolean,show_solutions boolean);
@@ -48,6 +51,13 @@ async function seed(m,t) {
   `)
 }
 try {
+  await seed(2,1)
+  const original = await start()
+  await answer(original,'A')
+  await db.exec(subjects)
+  assert.equal((await start()).done,1)
+  assert.equal((await rpc('status')).subject,'Toán')
+  await seed(0,0)
   assert.equal((await db.query(`select has_function_privilege('authenticated','daily_mistake_review(uuid,text,jsonb)','EXECUTE') as allowed`)).rows[0].allowed,false)
   await db.exec('set role service_role')
   assert.equal((await start()).total,0)
@@ -124,6 +134,40 @@ try {
   s=await start()
   await db.exec(`update student_classes set status='PAUSED'`)
   assert.deepEqual(await answer(s,'A'),{stale:true})
+  await seed(44,12)
+  await db.exec(`
+    update student_classes set status='ACTIVE';
+    insert into student_classes values ('${student}',2,'ACTIVE'),('${student}',3,'ACTIVE');
+    insert into chapters values(2,2),(3,3);
+    insert into lessons values(2,2,false),(3,3,false);
+    insert into homeworks values(2,2,'PRACTICE',true,true),(3,3,'PRACTICE',true,true);
+    insert into submissions values (3,'${student}',2,'SUBMITTED',false,now(),1),(4,'${student}',3,'SUBMITTED',false,now(),1);
+    update questions set homework_id=case when split_part(content,' ',2)::int%2=0 then 2
+      when split_part(content,' ',2)::int%3=0 then 3 else 1 end;
+    update submission_answers a set submission_id=q.homework_id+1 from questions q
+      where q.id=a.question_id and q.homework_id>1;
+  `)
+  const menu = await rpc('status')
+  assert.equal(menu.subjects.length,2)
+  assert.equal(menu.total,40)
+  assert.ok(menu.subjects.every(m=>m.mc===16 && m.total===20))
+  assert.deepEqual(await start(),menu)
+  const math = await call({action:'start',subject:'Toán'})
+  assert.equal((await db.query('select * from student_daily_mistakes')).rows.length,20)
+  assert.deepEqual(await call({action:'start',subject:'Văn'}),{stale:true})
+  assert.deepEqual(await call({action:'answer',subject:'Hóa',day:math.day,id:math.question.id,value:'A'}),{stale:true})
+  let chem = await call({action:'start',subject:'Hóa'})
+  for(let i=0;i<20;i++){
+    assert.equal(chem.subject,'Hóa')
+    assert.equal(Number(chem.question.text.split(' ')[1])%2,0)
+    chem = await answer(chem,i<16?'A':right)
+  }
+  assert.equal(chem.question,null)
+  assert.deepEqual(await call({action:'start',subject:'Toán'}),math)
+  const progress = await rpc('status')
+  assert.equal(progress.done,20)
+  assert.equal(progress.subjects.find(m=>m.subject==='Toán').done,0)
+  assert.equal(progress.subjects.find(m=>m.subject==='Hóa').done,20)
   await db.exec(`update profiles set is_guest=true`)
   await assert.rejects(start(),/Forbidden/)
   console.log('PASS: daily selection, access, grading, rollover, retries and attempt cap')

@@ -7,12 +7,14 @@ export class InvalidReview extends Error {}
 // `prepare` is private: only the RPC's public state or committed feedback
 // crosses the HTTP boundary. The client never supplies a grade or a student ID.
 export async function review(body: any, rpc: Rpc) {
-  if (body?.action === 'status' || body?.action === 'start') return rpc(body.action, {})
+  const subject = body?.subject
+  if (subject !== undefined && (typeof subject !== 'string' || !subject.trim() || subject.length > 120)) throw new InvalidReview()
+  if (body?.action === 'status' || body?.action === 'start') return rpc(body.action, { subject })
   if (body?.action !== 'answer' || typeof body.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.id)
     || typeof body.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.day)) {
     throw new InvalidReview()
   }
-  const input = { id: body.id, day: body.day }
+  const input = { id: body.id, day: body.day, subject }
   const prepared = await rpc('prepare', input)
   if (prepared.stale || prepared.feedback) return prepared
   const { key, type, revision } = prepared

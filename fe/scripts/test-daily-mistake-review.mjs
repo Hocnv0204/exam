@@ -17,6 +17,16 @@ test('Only available types appear; completion and exhaustion use actual count', 
   assert.match(summary, />1<\/b>Hết lượt/)
 })
 
+test('Independent daily subjects: choose unfinished sets, skip chooser for a single subject', () => {
+  const math = {subject:'Toán',total:20,mc:16,done:7}
+  const html = renderReviewStatus({subjects:[math,{subject:'Hóa',total:4,mc:2,done:4},{subject:'<svg>',total:0,mc:0,done:0}]})
+  assert.match(html,/16 trắc nghiệm · 4 đúng\/sai/)
+  assert.match(html,/7\/20/)
+  assert.equal(html.match(/disabled/g).length,2)
+  assert.doesNotMatch(html,/<svg>/)
+  assert.doesNotMatch(renderReviewStatus({...math,subjects:[math]}),/review-subject/)
+})
+
 test('Four TF radio groups, no answer key before grading, safe rich content', () => {
   const s = { done: 0, total: 5, question: {
     type: 'TRUE_FALSE', level: 'NHAN_BIET', attempt: 5, text: 'Cho $0<x$',
