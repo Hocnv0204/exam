@@ -36,3 +36,9 @@ Trạng thái: đã duyệt giới hạn A — tối đa 20 câu mỗi môn mỗ
 - Đóng rồi đăng nhập lại → nhắc lại. Làm 8/20 trên máy A → máy B tiếp tục 12 câu còn lại. Đủ 20/20 → không nhắc dù vẫn có câu sai.
 - Đúng lần 1 hoặc 5 → không gặp lại; sai đủ 5 → hết lượt. Nộp cùng câu từ hai tab hoặc thử lại sau lỗi mạng → chỉ tính một lần.
 - Đổi ngày, mất quyền, sửa đề, tài khoản khác, bài ẩn lời giải → không chấm nhầm hoặc lộ đáp án. Điểm gốc và lịch sử bài tập không thay đổi.
+
+## Bổ sung: gửi kết quả cho admin (chốt 2026-12-22)
+
+- Khi học sinh trả lời câu cuối của một môn trong ngày, bot gửi một tin vào chat riêng của admin (`TELEGRAM_ADMIN_CHAT_ID`): học sinh, lớp, môn, số câu đúng, cần ôn lại, hết lượt, giờ xong. Mỗi học sinh/ngày/môn chỉ một tin. Bỏ dở thì không có tin. Gửi lỗi không ảnh hưởng học sinh.
+- Trang chi tiết học sinh (giao diện admin Pro) có mục **Chinh phục lỗi sai trong kỳ** theo khoảng ngày đang chọn, gồm cả bài bỏ dở. Mở từng bài để xem đề, lựa chọn của học sinh, đáp án, lần ôn. Giao diện classic giữ nguyên.
+- Kết quả là dữ liệu đã lưu lúc làm. Đề và đáp án hiển thị theo nội dung hiện tại; câu gốc đã xóa thì chỉ còn kết quả.

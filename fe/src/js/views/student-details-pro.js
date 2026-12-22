@@ -18,9 +18,11 @@ import {
   computeHomeworkStatus,
   summarizeAttendance
 } from '../utils/student-detail-metrics.js'
+import { loadReviewHistory } from './student-review-history.js'
 
 let periodRequestId = 0
 let periodAbortCtrl = null
+let reviewAbortCtrl = null
 let txRequestId = 0
 let weakTopicRequestId = 0
 let routeLeaveHookInstalled = false
@@ -38,6 +40,8 @@ function teardownProView() {
   periodRequestId++
   txRequestId++
   weakTopicRequestId++
+  reviewAbortCtrl?.abort()
+  reviewAbortCtrl = null
   if (periodAbortCtrl) {
     try { periodAbortCtrl.abort() } catch (_) {}
     periodAbortCtrl = null
@@ -685,7 +689,17 @@ export function renderProStudentDetailsView() {
             </article>
           </section>
 
-          <!-- 5. Giao dịch học phí trong kỳ -->
+          <!-- 5. Kết quả Chinh phục lỗi sai -->
+          <section class="ap-detail-card" aria-label="Chinh phục lỗi sai trong kỳ">
+            <div class="ap-card-heading">
+              <h3>Chinh phục lỗi sai trong kỳ <span id="detail-reviews-count" class="ap-count-muted"></span></h3>
+            </div>
+            <div id="detail-reviews-body">
+              ${renderLoadingBlock('Đang tải bài ôn lỗi sai…')}
+            </div>
+          </section>
+
+          <!-- 6. Giao dịch học phí trong kỳ -->
           <section id="student-transactions-section" class="ap-detail-card" aria-label="Giao dịch học phí trong kỳ">
             <div class="ap-card-heading">
               <h3>Giao dịch học phí trong kỳ</h3>
@@ -1143,6 +1157,14 @@ export function bindProStudentDetailsEvents({ loadMonthlySchedule, saveMonthlySe
     }
   }
 
+  function loadReviews() {
+    const body = document.getElementById('detail-reviews-body')
+    if (!body) return
+    reviewAbortCtrl?.abort()
+    reviewAbortCtrl = new AbortController()
+    loadReviewHistory(body, { studentId, from: currentFrom, to: currentTo, signal: reviewAbortCtrl.signal })
+  }
+
   function bindRetryButtons() {
     document.querySelectorAll?.('.ap-retry-btn').forEach((btn) => {
       btn.onclick = () => {
@@ -1171,6 +1193,7 @@ export function bindProStudentDetailsEvents({ loadMonthlySchedule, saveMonthlySe
     updateReportHref()
     renderTuitionSummaryAndTable()
     loadAcademicPeriod()
+    loadReviews()
   }
 
   document.querySelectorAll?.('[data-period-preset]').forEach((btn) => {
@@ -1202,5 +1225,6 @@ export function bindProStudentDetailsEvents({ loadMonthlySchedule, saveMonthlySe
   if (kpiSection && studentId && classId) {
     loadTuitionData()
     loadAcademicPeriod()
+    loadReviews()
   }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
-import { review, InvalidReview } from '../functions/daily-mistake-review/logic.ts'
+import { adminReview, buildReviewNotice, isFinished, review, InvalidReview } from '../functions/daily-mistake-review/logic.ts'
 
 const { PGlite } = await import(process.env.PGLITE_MODULE ? pathToFileURL(process.env.PGLITE_MODULE).href : '@electric-sql/pglite')
 const db = new PGlite()
@@ -13,12 +13,13 @@ const call = body => review(body, rpc)
 const start = () => call({ action: 'start' })
 const answer = (s, value) => call({ action: 'answer', day: s.day, id: s.question.id, value, correct: true })
 const migrate = await readFile(new URL('../migrations/20261218010000_daily_mistake_review.sql', import.meta.url),'utf8')
+const adminSql = await readFile(new URL('../migrations/20261222000000_daily_review_admin.sql', import.meta.url),'utf8')
 const subjects = await readFile(new URL('../migrations/20261218020000_daily_review_subjects.sql', import.meta.url),'utf8')
 await db.exec(`
   create role anon; create role authenticated; create role service_role;
-  create table profiles(id uuid primary key, role text, is_guest boolean, is_locked boolean);
+  create table profiles(id uuid primary key, role text, is_guest boolean, is_locked boolean, full_name text default 'An <b>', username text default 'an');
   create table student_classes(student_id uuid,class_id int,status text);
-  create table classes(id int,grade_block text);
+  create table classes(id int,grade_block text,name text generated always as ('Lớp '||grade_block) stored);
   insert into classes values (1,'Toán-11'),(2,'Hóa-12'),(3,'Toán-12');
   create table lessons(id int,chapter_id int,is_trial boolean);
   create table chapters(id int,class_id int);
@@ -168,6 +169,49 @@ try {
   assert.equal(progress.done,20)
   assert.equal(progress.subjects.find(m=>m.subject==='Toán').done,0)
   assert.equal(progress.subjects.find(m=>m.subject==='Hóa').done,20)
+  // Admin notice and read model, checked against answers recorded above.
+  await db.exec(adminSql)
+  for (const fn of ['claim_review_notice(uuid,date,text)','admin_review_history(uuid,date,date)','admin_review_detail(uuid,date,text)']) {
+    const { rows: [r] } = await db.query(`select has_function_privilege('authenticated',$1,'EXECUTE') a, has_function_privilege('service_role',$1,'EXECUTE') s`,[fn])
+    assert.deepEqual(r,{a:false,s:true})
+  }
+  const admin = body => adminReview({studentId:student,...body}, async (name,args) => {
+    const keys = Object.keys(args)
+    return (await db.query(`select ${name}(${keys.map((k,i)=>`${k}=>$${i+1}`)}) as r`,Object.values(args))).rows[0].r
+  })
+  const claim = async subject => (await db.query('select claim_review_notice($1,$2,$3) r',[student,chem.day,subject])).rows[0].r
+  assert.equal(isFinished(chem),true)
+  assert.equal(isFinished(math),false)
+  assert.equal(isFinished({stale:true}),false)
+  assert.equal(await claim('Toán'),null)
+  assert.equal(await claim('Văn'),null)
+  const notices = (await Promise.all([claim('Hóa'),claim('Hóa')])).filter(Boolean)
+  assert.equal(notices.length,1)
+  assert.deepEqual([notices[0].total,notices[0].correct,notices[0].exhausted,notices[0].classes],[20,20,0,'Lớp Hóa-12'])
+  const text = buildReviewNotice({...notices[0],correct:14,exhausted:2,finishedAt:'2026-12-22T17:05:00Z'},'2026-12-23','Hóa')
+  assert.match(text,/An &lt;b&gt;<\/b> \(an\)/)
+  assert.match(text,/ngày 23\/12\/2026/)
+  assert.match(text,/đúng 14\/20 câu/)
+  assert.match(text,/Cần ôn lại: 4 · Hết 5 lượt: 2/)
+  assert.match(text,/00:05 giờ VN/)
+  const range = {action:'history',from:chem.day,to:chem.day}
+  const list = await admin(range)
+  assert.equal(list.more,false)
+  assert.deepEqual(list.items.map(x=>[x.subject,x.done,x.total,x.correct]),[['Hóa',20,20,20],['Toán',0,20,0]])
+  assert.deepEqual((await admin({...range,studentId:'00000000-0000-0000-0000-000000000009'})).items,[])
+  assert.deepEqual((await admin({...range,from:'2001-01-01',to:'2001-12-31'})).items,[])
+  const detail = {action:'detail',day:chem.day,subject:'Hóa'}
+  const { items } = await admin(detail)
+  assert.equal(items.length,20)
+  assert.deepEqual([items[0].type,items[0].value,items[0].key,items[0].choices.A,items[0].correct],['MULTIPLE_CHOICE','A','A','one',true])
+  assert.deepEqual([items[16].type,items[16].value,items[16].key],['TRUE_FALSE',right,right])
+  assert.equal((await admin({...detail,subject:'Toán'})).items[0].correct,null)
+  for (const bad of [{...range,from:'2026-02-30'},{...range,from:'9999-01-01'},{...range,studentId:'x'},{...detail,subject:''},{action:'answer'}]) {
+    await assert.rejects(admin(bad),InvalidReview)
+  }
+  await db.exec('delete from question_answers; delete from questions')
+  const gone = (await admin(detail)).items
+  assert.deepEqual([gone.length,gone[0].text,gone[0].choices,gone[0].correct],[20,null,null,true])
   await db.exec(`update profiles set is_guest=true`)
   await assert.rejects(start(),/Forbidden/)
   console.log('PASS: daily selection, access, grading, rollover, retries and attempt cap')

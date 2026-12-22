@@ -9,3 +9,7 @@
 ## Bổ sung chọn môn (phương án A)
 
 Migration `20261218020000_daily_review_subjects.sql` phân loại lại các lượt đã lưu theo lớp nguồn, giữ nguyên kết quả và lượt luyện. `status` trả `subjects[]` và số liệu tổng để quyết định nhắc; `start` nhận `subject` nếu có nhiều môn; `answer` đối chiếu môn với câu và lớp học hiện tại. Chỉ chốt bộ khi bắt đầu môn đó. Khóa duy nhất học sinh/ngày/câu vẫn áp dụng trên tất cả môn.
+
+## Bổ sung gửi kết quả cho admin
+
+Migration `20261222000000_daily_review_admin.sql`: bảng `student_review_notices` (khóa học sinh/ngày/môn, chống gửi trùng) và ba RPC chỉ cho service_role. `daily-mistake-review` nhận thêm `history` {studentId, from, to} và `detail` {studentId, day, subject}, chỉ ADMIN. Hợp đồng của học sinh không đổi. Phát hành: migration, Edge Function rồi FE.

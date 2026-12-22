@@ -42,3 +42,27 @@ test('Four TF radio groups, no answer key before grading, safe rich content', ()
   assert.match(feedback,/d\) Đ/)
   assert.match(feedback,/Giải thích/)
 })
+
+test('Admin: trạng thái từng bài ôn, câu đã xóa và nội dung không an toàn', async () => {
+  const { renderReviewSessions, renderReviewQuestions } = await import('../src/js/views/student-review-history.js')
+  assert.match(renderReviewSessions({items:[]}),/chưa làm bài ôn/)
+  const html = renderReviewSessions({items:[
+    {day:'2026-12-22',subject:'<svg>',total:20,done:20,correct:14,exhausted:2},
+    {day:'2026-12-21',subject:'Hóa',total:20,done:8,correct:8,exhausted:0}
+  ]})
+  assert.doesNotMatch(html,/<svg>/)
+  assert.match(html,/Đúng <b>14\/20<\/b> · 6 sai · 2 hết lượt/)
+  assert.match(html,/Chưa xong 8\/20/)
+  assert.match(html,/21\/12\/2026/)
+  const choices = {A:'<script>',B:'b',C:'c',D:'d'}
+  const list = renderReviewQuestions([
+    {type:'MULTIPLE_CHOICE',attempt:2,correct:false,value:'B',key:'A',text:'x',imageUrl:'javascript:1',choices},
+    {type:'TRUE_FALSE',attempt:1,correct:null,value:null,key:{A:true,B:false,C:true,D:true},text:'y',choices},
+    {type:'MULTIPLE_CHOICE',attempt:1,correct:true,value:'A',key:null,text:null,choices:null}
+  ])
+  assert.doesNotMatch(list,/<script>|javascript:/)
+  assert.match(list,/class="is-right"><span><b>A\./)
+  assert.match(list,/class="is-wrong"><span><b>B\./)
+  assert.match(list,/Chưa làm/)
+  assert.match(list,/Câu hỏi gốc đã bị xóa/)
+})

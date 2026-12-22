@@ -34,3 +34,33 @@ export async function review(body: any, rpc: Rpc) {
   })
   return rpc('answer', { ...input, value, revision, correct: isCorrect })
 }
+
+const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+  && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v)
+
+// Admin reads. The caller has already checked the ADMIN role.
+export async function adminReview(body: any, rpc: (name: string, args: Record<string, unknown>) => Promise<any>) {
+  if (typeof body?.studentId !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.studentId)) throw new InvalidReview()
+  if (body.action === 'history' && isDay(body.from) && isDay(body.to) && body.from <= body.to) {
+    const rows = await rpc('admin_review_history', { p_student: body.studentId, p_from: body.from, p_to: body.to })
+    return { items: rows.slice(0, 200), more: rows.length > 200 }
+  }
+  if (body.action === 'detail' && isDay(body.day) && typeof body.subject === 'string' && body.subject && body.subject.length <= 120) {
+    return { items: await rpc('admin_review_detail', { p_student: body.studentId, p_day: body.day, p_subject: body.subject }) }
+  }
+  throw new InvalidReview()
+}
+
+export const isFinished = (s: any) => !s?.stale && s?.total > 0 && s.done === s.total && !!s.subject && isDay(s.day)
+
+export function buildReviewNotice(n: any, day: string, subject: string) {
+  const esc = (v: unknown) => String(v ?? '').slice(0, 250).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const time = new Date(n.finishedAt).toLocaleTimeString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })
+  return `🧠 <b>Hoàn thành Chinh phục lỗi sai</b>\n`
+    + `Học sinh: <b>${esc(n.studentName || n.username || '—')}</b>${n.username ? ` (${esc(n.username)})` : ''}\n`
+    + `Lớp: ${esc(n.classes || '—')}\n`
+    + `Môn: ${esc(subject)} · Bài ôn ngày ${day.split('-').reverse().join('/')}\n`
+    + `Kết quả: <b>đúng ${n.correct}/${n.total} câu</b>\n`
+    + `Cần ôn lại: ${n.total - n.correct - n.exhausted} · Hết 5 lượt: ${n.exhausted}\n`
+    + `Xong lúc: ${time} giờ VN`
+}

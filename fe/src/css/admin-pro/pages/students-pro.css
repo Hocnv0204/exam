@@ -1229,3 +1229,149 @@ html[data-admin-ui="pro"] .ap-detail-error h1 {
     align-items: flex-start;
   }
 }
+
+/* Kết quả Chinh phục lỗi sai */
+html[data-admin-ui="pro"] .ap-review {
+  border-bottom: 1px solid var(--ap-line);
+}
+
+html[data-admin-ui="pro"] .ap-review:last-child {
+  border-bottom: 0;
+}
+
+html[data-admin-ui="pro"] .ap-review summary {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  min-height: 56px;
+  padding: 8px 4px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--ap-ink);
+}
+
+html[data-admin-ui="pro"] .ap-review summary::-webkit-details-marker {
+  display: none;
+}
+
+html[data-admin-ui="pro"] .ap-review summary::after {
+  content: "\f078";
+  font: 900 12px "Font Awesome 6 Free";
+  color: var(--ap-muted);
+}
+
+html[data-admin-ui="pro"] .ap-review[open] summary::after {
+  transform: rotate(180deg);
+}
+
+html[data-admin-ui="pro"] .ap-review summary:hover strong {
+  color: var(--ap-accent);
+}
+
+html[data-admin-ui="pro"] .ap-review-name {
+  flex: 1 1 140px;
+  display: grid;
+}
+
+html[data-admin-ui="pro"] .ap-review-name small,
+html[data-admin-ui="pro"] .ap-review-head small,
+html[data-admin-ui="pro"] .ap-review-questions ul small {
+  color: var(--ap-muted);
+  font-size: 12px;
+}
+
+html[data-admin-ui="pro"] .ap-review-score {
+  font-size: 14px;
+}
+
+html[data-admin-ui="pro"] .ap-review-body {
+  padding: 0 4px 12px;
+}
+
+html[data-admin-ui="pro"] .ap-review-questions {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  counter-reset: review;
+}
+
+html[data-admin-ui="pro"] .ap-review-questions > li {
+  counter-increment: review;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--ap-line);
+  border-radius: 12px;
+  color: var(--ap-ink);
+  overflow-wrap: anywhere;
+}
+
+html[data-admin-ui="pro"] .ap-review-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+html[data-admin-ui="pro"] .ap-review-head::before {
+  content: "Câu " counter(review);
+  font-weight: 800;
+}
+
+html[data-admin-ui="pro"] .ap-review-questions img {
+  display: block;
+  max-width: 100%;
+  max-height: 300px;
+  margin: 10px 0;
+  padding: 6px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+html[data-admin-ui="pro"] .ap-review-questions ul {
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  list-style: none;
+}
+
+html[data-admin-ui="pro"] .ap-review-questions ul li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border: 1px solid var(--ap-line);
+  border-radius: 8px;
+}
+
+html[data-admin-ui="pro"] .ap-review-questions ul li.is-right {
+  background: var(--ap-ok-soft);
+  border-color: transparent;
+}
+
+html[data-admin-ui="pro"] .ap-review-questions ul li.is-wrong {
+  background: var(--ap-danger-soft);
+  border-color: transparent;
+}
+
+html[data-admin-ui="pro"] .ap-review-questions ul li:is(.is-right, .is-wrong) small {
+  color: var(--ap-ink);
+  font-weight: 700;
+}
+
+html[data-admin-ui="pro"] .ap-review-questions ul p {
+  display: inline;
+  margin: 0;
+}
+
+html[data-admin-ui="pro"] .ap-review-retry {
+  border: 0;
+  background: none;
+  padding: 0 8px;
+  cursor: pointer;
+}
