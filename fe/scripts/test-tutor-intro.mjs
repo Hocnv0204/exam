@@ -99,6 +99,11 @@ test('Câu hỏi mẫu: chưa chọn thì không lộ đáp án, chọn sai nêu
 test('Nội dung mới: escape dữ liệu, bỏ nhóm trống, liên kết đúng trang', () => {
   assert.equal(renderIntroLatest([], []), '')
   const html = renderIntroLatest([{ id: 'a b', title: '<img src=x>', subject: 'Toán', grade: 12, kind: 'REVIEW' }], [])
-  assert.doesNotMatch(html, /<img|Đề đang mở/)
+  assert.doesNotMatch(html, /<img|Đề mới nhất/)
   assert.match(html, /#guest-library\?id=a%20b/)
+  const exams = [1, 2, 3, 4, 5].map(id => ({ id: `e${id}`, title: `Đề ${id}`, subject: 'Hóa', grade: 11 }))
+  const list = renderIntroLatest([], exams)
+  assert.match(list, /Đề mới nhất/)
+  // Giữ đúng thứ tự mới nhất trước của máy chủ, tối đa 4 đề.
+  assert.deepEqual([...list.matchAll(/id=(e\d)/g)].map(m => m[1]), ['e1', 'e2', 'e3', 'e4'])
 })

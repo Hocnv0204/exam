@@ -178,7 +178,7 @@ export function renderIntroLatest(documents = [], exams = []) {
         <span><strong>${escapeHtml(item.title)}</strong><small>${meta(item)}</small></span>${icon('chevron-right')}</a></li>`).join('')}</ul>
     </div>` : ''
   return group('Tài liệu mới', 'guest-library', documents, d => `${escapeHtml(kinds[d.kind] || 'PDF')} · PDF`)
-    + group('Đề đang mở', 'guest-exams', exams, x => `${escapeHtml(x.questionCount)} câu · ${escapeHtml(x.durationMinutes)} phút${x.allowGuestPractice ? ' · Luyện miễn phí' : ''}`)
+    + group('Đề mới nhất', 'guest-exams', exams, x => `${escapeHtml(x.questionCount)} câu · ${escapeHtml(x.durationMinutes)} phút${x.allowGuestPractice ? ' · Luyện miễn phí' : ''}`)
 }
 
 export function renderTutorIntroView() {
