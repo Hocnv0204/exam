@@ -5,17 +5,17 @@
    ========================================================================== */
 
 .m-roadmap[data-roadmap-theme="light"] {
-  --m-bg: #FFF8F1;
+  --m-bg: #F7F7FB;
   --m-surface: #FFFFFF;
-  --m-surface2: #F3EEFF;
-  --m-ink: #2B2340;
-  --m-muted: #625A78;
+  --m-surface2: #F2F0FA;
+  --m-ink: #1E1A33;
+  --m-muted: #5D5872;
   --m-accent: #6A4CF0;
   --m-accent-ink: #FFFFFF;
   --m-accent-soft: #E9E3FF;
   --m-accent2: #D63B78;
   --m-accent2-soft: #FFE1EC;
-  --m-line: #E4DCF5;
+  --m-line: #E3E0EE;
   --m-ok: #167A54;
   --m-ok-soft: #DDF5EA;
   --m-warn: #A93A0C;
@@ -89,25 +89,23 @@
   --r-lg: 22px;
   --r-xl: 28px;
   --pill: 999px;
-  --shadow-sm: 0 3px 0 var(--m-block);
-  --shadow: 0 5px 0 var(--m-block);
-  --shadow-lg: 0 8px 0 var(--m-block);
-  --fh: 'Baloo 2', cursive, sans-serif;
-  --fb: 'Nunito', system-ui, -apple-system, sans-serif;
-  --topbar-h: 68px;
+  --shadow-sm: 0 1px 2px rgb(30 26 51 / .05);
+  --shadow: 0 2px 8px rgb(30 26 51 / .07);
+  --shadow-lg: 0 10px 30px rgb(30 26 51 / .10);
+  /* Be Vietnam Pro nạp sẵn trong index.html nên mọi trang khách dùng chung một font. */
+  --fh: 'Be Vietnam Pro', system-ui, sans-serif;
+  --fb: 'Be Vietnam Pro', system-ui, sans-serif;
+  --topbar-h: 73px;
 
   position: relative;
   min-height: 100vh;
   min-height: 100dvh;
   box-sizing: border-box;
   background-color: var(--m-bg);
-  background-image:
-    radial-gradient(circle at 10% 8%, var(--m-accent-soft) 0 160px, transparent 161px),
-    radial-gradient(circle at 92% 35%, var(--m-accent2-soft) 0 200px, transparent 201px);
   color: var(--m-ink);
   font-family: var(--fb);
   line-height: 1.5;
-  overflow-x: hidden;
+  overflow-x: clip;
   padding-bottom: 60px;
 }
 
@@ -143,10 +141,10 @@
   min-height: 48px;
   min-width: 44px;
   padding: 0 22px;
-  border: 2px solid var(--m-ink);
-  border-radius: var(--pill);
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
   font-family: var(--fh);
-  font-weight: 800;
+  font-weight: 700;
   font-size: 15px;
   text-decoration: none;
   cursor: pointer;
@@ -178,7 +176,7 @@
 .m-roadmap .m-rm-btn-secondary {
   background: var(--m-surface2);
   color: var(--m-ink);
-  border-color: var(--m-ink);
+  border-color: var(--m-line);
   box-shadow: var(--shadow);
 }
 
@@ -218,7 +216,7 @@
   top: 0;
   z-index: 50;
   background: var(--m-surface);
-  border-bottom: 2px solid var(--m-line);
+  border-bottom: 1px solid var(--m-line);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
 }
 
@@ -276,7 +274,7 @@
   min-height: 44px;
   height: 44px;
   padding: 0 16px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--pill);
   background: var(--m-surface);
   color: var(--m-ink);
@@ -291,7 +289,7 @@
 }
 
 .m-roadmap .m-rm-tab.is-active {
-  border-color: var(--m-ink);
+  border-color: var(--m-accent);
   background: var(--m-accent-soft);
   box-shadow: var(--shadow-sm);
 }
@@ -362,7 +360,7 @@
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--pill);
   background: var(--m-surface);
 }
@@ -384,14 +382,14 @@
 }
 
 .m-roadmap .m-rm-theme-btn[aria-pressed="true"] {
-  border-color: var(--m-ink);
+  border-color: var(--m-accent);
   background: var(--m-accent-soft);
 }
 
 .m-roadmap .m-rm-theme-dot {
   width: 18px;
   height: 18px;
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: 50%;
   background: var(--swatch);
 }
@@ -403,7 +401,7 @@
   gap: 8px;
   min-height: 44px;
   padding: 0 18px;
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: var(--pill);
   background: var(--m-accent);
   color: var(--m-accent-ink);
@@ -453,7 +451,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 14px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--pill);
   background: var(--m-surface);
   color: var(--m-accent);
@@ -502,7 +500,7 @@
   align-items: center;
   justify-content: center;
   padding: 14px 10px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-md);
   background: var(--m-surface);
   box-shadow: var(--shadow-sm);
@@ -526,7 +524,7 @@
 
 /* Hero Right Side Card */
 .m-roadmap .m-rm-hero-card {
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-xl);
   background: var(--m-surface);
   box-shadow: var(--shadow-lg);
@@ -630,7 +628,7 @@
 
 .m-roadmap .m-rm-stage-sum-item {
   padding: 12px 14px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-md);
   background: var(--m-surface2);
   display: flex;
@@ -729,7 +727,7 @@
 
 .m-roadmap .m-rm-part-card {
   padding: 22px 20px;
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-lg);
   background: var(--m-surface);
   box-shadow: var(--shadow);
@@ -791,7 +789,7 @@
 .m-roadmap .m-rm-target-bar-wrap {
   margin: 16px 0;
   padding: 16px 20px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-md);
   background: var(--m-surface);
 }
@@ -809,7 +807,7 @@
 .m-roadmap .m-rm-target-bar {
   display: flex;
   height: 28px;
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: var(--pill);
   overflow: hidden;
   background: var(--m-surface2);
@@ -833,12 +831,12 @@
 
 .m-roadmap .m-rm-target-I {
   background: var(--m-accent-soft);
-  border-right: 2px solid var(--m-ink);
+  border-right: 1px solid var(--m-line);
 }
 
 .m-roadmap .m-rm-target-II {
   background: var(--m-accent2-soft);
-  border-right: 2px solid var(--m-ink);
+  border-right: 1px solid var(--m-line);
 }
 
 .m-roadmap .m-rm-target-III {
@@ -852,7 +850,7 @@
   padding: 12px 16px;
   border-radius: var(--r-md);
   background: var(--m-surface2);
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   font-size: 14px;
   font-weight: 600;
   color: var(--m-ink);
@@ -874,7 +872,7 @@
 }
 
 .m-roadmap .m-rm-stage-block {
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-xl);
   background: var(--m-surface);
   box-shadow: var(--shadow);
@@ -927,7 +925,7 @@
   padding: 5px 12px;
   border-radius: var(--pill);
   background: var(--m-surface2);
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   font-weight: 800;
   font-size: 13px;
   color: var(--m-ink);
@@ -959,7 +957,7 @@
   height: 100%;
   min-height: 64px;
   padding: 10px 14px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-md);
   background: var(--m-surface2);
   color: var(--m-ink);
@@ -970,7 +968,7 @@
 }
 
 .m-roadmap .m-rm-week-btn:hover {
-  border-color: var(--m-ink);
+  border-color: var(--m-accent);
   background: var(--m-accent-soft);
   transform: translateY(-2px);
   box-shadow: var(--shadow-sm);
@@ -980,7 +978,7 @@
   width: 36px;
   height: 36px;
   min-width: 36px;
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: 50%;
   background: var(--m-surface);
   color: var(--m-ink);
@@ -1055,7 +1053,7 @@
   top: var(--topbar-h);
   z-index: 40;
   background: var(--m-surface);
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-xl);
   box-shadow: var(--shadow-lg);
   padding: 16px 20px;
@@ -1094,7 +1092,7 @@
   min-width: 140px;
   height: 14px;
   background: var(--m-surface2);
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: var(--pill);
   overflow: hidden;
   position: relative;
@@ -1143,7 +1141,7 @@
   width: 100%;
   min-height: 44px;
   padding: 0 46px 0 40px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--pill);
   background: var(--m-surface2);
   color: var(--m-ink);
@@ -1186,7 +1184,7 @@
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--pill);
   background: var(--m-surface2);
 }
@@ -1214,7 +1212,7 @@
 }
 
 .m-roadmap .m-rm-tier-btn[aria-pressed="true"] {
-  border-color: var(--m-ink);
+  border-color: var(--m-accent);
   background: var(--m-accent);
   color: var(--m-accent-ink);
   box-shadow: var(--shadow-sm);
@@ -1257,7 +1255,7 @@
 }
 
 .m-roadmap .m-rm-chapter-card {
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-xl);
   background: var(--m-surface);
   box-shadow: var(--shadow);
@@ -1269,14 +1267,14 @@
   align-items: flex-start;
   gap: 16px;
   padding-bottom: 18px;
-  border-bottom: 2px solid var(--m-line);
+  border-bottom: 1px solid var(--m-line);
 }
 
 .m-roadmap .m-rm-ch-icon-wrap {
   width: 48px;
   height: 48px;
   min-width: 48px;
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: 50%;
   background: var(--m-accent-soft);
   color: var(--m-accent);
@@ -1370,7 +1368,7 @@
   align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-md);
   background: var(--m-surface2);
   transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -1411,7 +1409,7 @@
 .m-roadmap .m-rm-cb-custom {
   width: 26px;
   height: 26px;
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: 8px;
   background: var(--m-surface);
   display: inline-flex;
@@ -1607,7 +1605,7 @@
 .m-roadmap .m-rm-part-badge-sm {
   width: 24px;
   height: 24px;
-  border: 1px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: 6px;
   background: var(--m-surface2);
   color: var(--m-ink);
@@ -1674,7 +1672,7 @@
 }
 
 .m-roadmap .m-rm-footer-inner {
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-xl);
   background: var(--m-surface);
   box-shadow: var(--shadow-lg);
@@ -2082,4 +2080,91 @@
   .m-roadmap .m-rm-meter-fill {
     transition: none;
   }
+}
+
+/* ==========================================================================
+   BỐ CỤC 2026-12: chuyển môn nhanh, chặng và chương thu gọn được
+   ========================================================================== */
+.m-roadmap .m-rm-switch {
+  display: flex;
+  gap: 6px;
+  width: min(1176px, 92%);
+  margin: 20px auto 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.m-roadmap .m-rm-switch a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--m-line);
+  border-radius: var(--pill);
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font: 700 14px var(--fb);
+  text-decoration: none;
+}
+.m-roadmap .m-rm-switch a:hover { border-color: var(--m-accent); }
+.m-roadmap .m-rm-switch a[aria-current] { background: var(--m-accent); border-color: var(--m-accent); color: var(--m-accent-ink); }
+.m-roadmap .m-rm-hero, .m-roadmap .m-rm-section, .m-roadmap .m-rm-footer { width: min(1176px, 92%); max-width: none; margin-inline: auto; padding-inline: 0; }
+.m-roadmap .m-rm-hero { padding-block: 32px 24px; }
+.m-roadmap .m-rm-title { font-size: clamp(28px, 4vw, 46px); line-height: 1.15; letter-spacing: -.03em; text-wrap: balance; }
+.m-roadmap .m-rm-sec-title { font-size: clamp(22px, 2.6vw, 30px); letter-spacing: -.02em; }
+.m-roadmap .m-rm-sec-desc { max-width: 70ch; }
+.m-roadmap .m-rm-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-block: 1px solid var(--m-line); }
+.m-roadmap .m-rm-stat-card { align-items: flex-start; padding: 14px 12px 14px 0; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: left; }
+.m-roadmap .m-rm-stat-num { font-size: 26px; }
+.m-roadmap details.m-rm-stage-block { padding: 0; overflow: hidden; }
+.m-roadmap summary.m-rm-stage-header { margin: 0; padding: 18px 20px; border: 0; cursor: pointer; list-style: none; align-items: center; }
+.m-roadmap summary::-webkit-details-marker { display: none; }
+.m-roadmap .m-rm-fold { flex: none; color: var(--m-muted); transition: transform .15s; }
+.m-roadmap details[open] > summary > .m-rm-fold { transform: rotate(180deg); }
+.m-roadmap .m-rm-stage-title-wrap { flex: 1; min-width: 0; }
+.m-roadmap .m-rm-stage-block .m-rm-weeks-grid { padding: 4px 20px 20px; }
+.m-roadmap .m-rm-week-btn { background: var(--m-surface); }
+.m-roadmap .m-rm-week-circle { border: 0; background: var(--m-accent-soft); color: var(--m-accent); }
+.m-roadmap .m-rm-toolbar { top: 12px; z-index: 30; border-radius: 18px; }
+.m-roadmap .m-rm-chapter-list { gap: 12px; }
+.m-roadmap .m-rm-chapter-card { padding: 0; border-radius: 18px; box-shadow: none; }
+.m-roadmap summary.m-rm-ch-header { margin: 0; padding: 18px 20px; border: 0; align-items: center; cursor: pointer; list-style: none; border-radius: 18px; }
+.m-roadmap summary.m-rm-ch-header:hover { background: var(--m-surface2); }
+.m-roadmap .m-rm-ch-icon-wrap { border: 0; background: var(--m-accent-soft); color: var(--m-accent); box-shadow: none; }
+.m-roadmap .m-rm-ch-lessons { padding: 4px 20px 20px; }
+.m-roadmap .m-rm-lesson { scroll-margin-top: 230px; }
+.m-roadmap .m-rm-footer-inner { max-width: none; margin: 0; }
+@media (min-width: 1181px) {
+  .m-roadmap .m-rm-toolbar { top: calc(var(--topbar-h) + 10px); }
+  .m-roadmap .m-rm-section { scroll-margin-top: 90px; }
+}
+@media (max-width: 768px) {
+  .m-roadmap .m-rm-toolbar { position: static; }
+  .m-roadmap .m-rm-hero { padding-block: 20px 12px; }
+  .m-roadmap .m-rm-hero-grid { gap: 20px; }
+  .m-roadmap .m-rm-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .m-roadmap .m-rm-stat-num { font-size: 21px; }
+  .m-roadmap .m-rm-stat-lbl { font-size: 12px; }
+  .m-roadmap .m-rm-cta-group .m-rm-btn { flex: 1 1 auto; width: auto; padding-inline: 14px; font-size: 14px; }
+  .m-roadmap .m-rm-cta-group { display: flex; flex-flow: row wrap; gap: 8px; }
+  .m-roadmap .m-rm-section { padding-block: 24px; }
+  .m-roadmap summary.m-rm-stage-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px; }
+  .m-roadmap summary.m-rm-stage-header .m-rm-stage-badges { grid-column: 1 / -1; grid-row: 2; }
+  .m-roadmap details:not([open]) > summary .m-rm-stage-desc { display: none; }
+  .m-roadmap .m-rm-stage-block .m-rm-weeks-grid { padding: 0 14px 14px; gap: 8px; }
+  .m-roadmap summary.m-rm-ch-header { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 14px; }
+  .m-roadmap .m-rm-ch-icon-wrap { width: 44px; height: 44px; min-width: 0; font-size: 13px; }
+  .m-roadmap .m-rm-ch-header .m-rm-ch-meta { grid-column: 2 / -1; grid-row: 2; }
+  .m-roadmap .m-rm-ch-header .m-rm-fold { grid-row: 1; grid-column: 3; }
+  .m-roadmap details:not([open]) > summary .m-rm-ch-summary, .m-roadmap details:not([open]) > summary .m-rm-ch-prio { display: none; }
+  .m-roadmap .m-rm-ch-lessons { padding: 0 10px 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .m-roadmap .m-rm-fold { transition: none; } }
+
+.m-roadmap .m-rm-live-count:empty, .m-roadmap .m-rm-search-clear[hidden] { display: none; }
+@media (max-width: 768px) {
+  .m-roadmap .m-rm-target-seg { padding: 0 2px; font-size: 10px; white-space: nowrap; }
+  .m-roadmap .m-rm-exam-parts { gap: 10px; }
+  .m-roadmap .m-rm-part-card { padding: 14px; }
 }

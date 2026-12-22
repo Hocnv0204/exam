@@ -2,6 +2,7 @@
 // Trang LỘ TRÌNH HỌC giao diện Mochi (dùng chung cho 4 môn).
 // Gốc: <div class="m-roadmap" data-roadmap-theme="..." data-roadmap-id="...">
 // ==========================================================================
+import { ROADMAP_SUBJECTS } from '../../data/roadmaps/index.js'
 import { escapeHtml } from '../../utils/download-helper.js'
 import { roadmapStats } from '../../utils/roadmap-schema.js'
 import { loadMochiStyles } from '../../ui-flag.js'
@@ -302,7 +303,7 @@ export function renderMochiRoadmap(subject) {
   }
 
   // 4. Timeline Section
-  const timelineStages = (data.stages || []).map(st => {
+  const timelineStages = (data.stages || []).map((st, stageIndex) => {
     const stageWeeks = (data.weeks || []).filter(w => {
       if (w.stage === st.id) return true
       if (Array.isArray(st.weeks) && st.weeks.length === 2) {
@@ -331,8 +332,8 @@ export function renderMochiRoadmap(subject) {
     }).join('')
 
     return `
-      <div class="m-rm-stage-block">
-        <div class="m-rm-stage-header">
+      <details class="m-rm-stage-block" ${stageIndex === 0 ? 'open' : ''}>
+        <summary class="m-rm-stage-header">
           <div class="m-rm-stage-title-wrap">
             <h3 class="m-rm-stage-title">${escapeHtml(st.name)}</h3>
             ${st.desc ? `<p class="m-rm-stage-desc">${escapeHtml(st.desc)}</p>` : ''}
@@ -341,11 +342,12 @@ export function renderMochiRoadmap(subject) {
             ${st.weeks ? `<span class="m-rm-stage-weeks-tag"><i class="fa-regular fa-calendar" aria-hidden="true"></i> Tuần ${st.weeks[0]} – ${st.weeks[1]}</span>` : ''}
             ${st.goal ? `<span class="m-rm-stage-goal-tag"><i class="fa-solid fa-bullseye" aria-hidden="true"></i> ${escapeHtml(st.goal)}</span>` : ''}
           </div>
-        </div>
+          <i class="fa-solid fa-chevron-down m-rm-fold" aria-hidden="true"></i>
+        </summary>
         <div class="m-rm-weeks-grid">
           ${weeksHtml}
         </div>
-      </div>
+      </details>
     `
   }).join('')
 
@@ -366,7 +368,7 @@ export function renderMochiRoadmap(subject) {
   // 5. Chapters & Lessons Section
   const tierLabels = meta.tiers || { nen: 'Nền tảng', nang: 'Nâng cao', top: 'Chinh phục 8+' }
 
-  const chaptersHtml = (data.chapters || []).map(c => {
+  const chaptersHtml = (data.chapters || []).map((c, chapterIndex) => {
     const lessonsCount = (c.lessons || []).length
     const formsCount = (c.lessons || []).reduce((n, l) => n + (l.forms || []).length, 0)
     const showGroup = Boolean(c.group && c.group.trim() && c.group.trim().toLowerCase() !== String(c.code || '').trim().toLowerCase())
@@ -436,7 +438,8 @@ export function renderMochiRoadmap(subject) {
 
     return `
       <article class="m-rm-chapter-card" data-chapter-id="${escapeHtml(c.id)}">
-        <header class="m-rm-ch-header">
+        <details class="m-rm-ch-box" ${chapterIndex === 0 ? 'open' : ''}>
+        <summary class="m-rm-ch-header">
           <div class="m-rm-ch-icon-wrap" aria-hidden="true">
             <span>${escapeHtml(c.icon || c.code.slice(0, 4))}</span>
           </div>
@@ -449,7 +452,7 @@ export function renderMochiRoadmap(subject) {
             ${c.summary ? `<p class="m-rm-ch-summary">${escapeHtml(c.summary)}</p>` : ''}
           </div>
           <div class="m-rm-ch-meta">
-            <span class="m-rm-ch-badge">${lessonsCount} bài · ${formsCount} dạng</span>
+            <span class="m-rm-ch-badge"><span data-ch-done>0</span>/${lessonsCount} bài · ${formsCount} dạng</span>
             ${c.priority ? `
               <div class="m-rm-ch-prio" title="Mức độ trọng tâm: ${c.priority}/3 sao" aria-label="Mức độ trọng tâm: ${c.priority} trên 3 sao">
                 <span>Trọng tâm</span>
@@ -457,10 +460,12 @@ export function renderMochiRoadmap(subject) {
               </div>
             ` : ''}
           </div>
-        </header>
+          <i class="fa-solid fa-chevron-down m-rm-fold" aria-hidden="true"></i>
+        </summary>
         <div class="m-rm-ch-lessons">
           ${lessonsList}
         </div>
+        </details>
       </article>
     `
   }).join('')
@@ -585,6 +590,9 @@ export function renderMochiRoadmap(subject) {
     <div class="m-roadmap" data-roadmap-theme="${currentTheme}" data-roadmap-id="${escapeHtml(subject.id)}">
       ${topbar}
       <main class="m-rm-main" id="m-rm-main">
+        <nav class="m-rm-switch" aria-label="Chọn môn">
+          ${ROADMAP_SUBJECTS.map(s => `<a href="#${escapeHtml(s.route)}" ${s.id === subject.id ? 'aria-current="page"' : ''}><i class="fa-solid ${escapeHtml(s.icon)}" aria-hidden="true"></i>${escapeHtml(s.label)}</a>`).join('')}
+        </nav>
         ${hero}
         ${examSec}
         ${timelineSec}
@@ -679,6 +687,10 @@ export function bindMochiRoadmapEvents(root, subject) {
       const cb = ls.querySelector('input[data-m-rm-done]')
       if (cb) cb.checked = isDone
     })
+    root.querySelectorAll('[data-chapter-id]').forEach(ch => {
+      const label = ch.querySelector('[data-ch-done]')
+      if (label) label.textContent = String(ch.querySelectorAll('.m-rm-lesson.is-done').length)
+    })
   }
 
   root.addEventListener('change', e => {
@@ -748,6 +760,10 @@ export function bindMochiRoadmapEvents(root, subject) {
       })
 
       ch.hidden = !chVisible
+      if (chVisible && (term || tier !== 'all')) {
+        const box = ch.querySelector('.m-rm-ch-box')
+        if (box) box.open = true
+      }
       if (chVisible) anyChapterVisible = true
     })
 
@@ -801,6 +817,7 @@ export function bindMochiRoadmapEvents(root, subject) {
   root.querySelectorAll('[data-m-rm-expand-all]').forEach(btn => {
     btn.addEventListener('click', () => {
       const open = btn.dataset.mRmExpandAll === '1'
+      root.querySelectorAll('.m-rm-ch-box').forEach(box => { box.open = open })
       root.querySelectorAll('.m-rm-lesson:not([hidden]) details').forEach(d => {
         d.open = open
       })
@@ -825,6 +842,8 @@ export function bindMochiRoadmapEvents(root, subject) {
         applyFilter()
 
         matchedLessons.forEach(ls => {
+          const box = ls.closest('.m-rm-ch-box')
+          if (box) box.open = true
           const d = ls.querySelector('details')
           if (d) d.open = true
           ls.classList.add('is-highlighted')

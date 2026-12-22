@@ -25,7 +25,9 @@ globalThis.document = {
 
 const {
   formatScheduleSlot,
-  renderIntroClassCards
+  renderIntroClassCards,
+  renderIntroLatest,
+  renderSampleQuestion
 } = await import('../src/js/views/mochi/tutor-intro.js')
 const { TUTOR_PROFILE } = await import('../src/js/data/tutor-profile.js')
 
@@ -79,4 +81,24 @@ test('hồ sơ công khai không chứa thông tin cá nhân bị loại trừ',
   assert.doesNotMatch(profileText, /11\/02\/2004/)
   assert.doesNotMatch(profileText, /Đại Mỗ/)
   assert.doesNotMatch(profileText, /Nam Từ Liêm/)
+})
+
+test('Câu hỏi mẫu: chưa chọn thì không lộ đáp án, chọn sai nêu đúng đáp án', () => {
+  const fresh = renderSampleQuestion(0)
+  assert.doesNotMatch(fresh, /data-state="(right|wrong)"|Chính xác|disabled/)
+  // y = x³ − 3x + 1: f″(x) = 6x < 0 tại nghiệm x = −1 của f′.
+  const right = [-1, 0, 1, 3].findIndex(x => 3 * x * x - 3 === 0 && 6 * x < 0)
+  assert.match(renderSampleQuestion(0, right), /Chính xác/)
+  const wrong = renderSampleQuestion(0, 2)
+  assert.match(wrong, /đáp án là A/)
+  assert.match(wrong, /data-pick="0" data-state="right"/)
+  assert.match(wrong, /data-pick="2" data-state="wrong"/)
+  assert.match(renderSampleQuestion(1, 1), /Chính xác/)
+})
+
+test('Nội dung mới: escape dữ liệu, bỏ nhóm trống, liên kết đúng trang', () => {
+  assert.equal(renderIntroLatest([], []), '')
+  const html = renderIntroLatest([{ id: 'a b', title: '<img src=x>', subject: 'Toán', grade: 12, kind: 'REVIEW' }], [])
+  assert.doesNotMatch(html, /<img|Đề đang mở/)
+  assert.match(html, /#guest-library\?id=a%20b/)
 })

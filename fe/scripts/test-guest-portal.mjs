@@ -13,7 +13,7 @@ globalThis.document = {
 
 const { api } = await import('../src/js/api.js')
 const { state } = await import('../src/js/state.js')
-const { progress,todayVN } = await import('../src/js/utils/guest-learning.js')
+const { progress,todayVN,practiceHash,readPractice } = await import('../src/js/utils/guest-learning.js')
 const { renderGuestPortalView, bindGuestPortalEvents } = await import('../src/js/views/guest-portal.js')
 const { createVisitTracker, guestPage } = await import('../src/js/utils/guest-visits.js')
 
@@ -29,6 +29,8 @@ test('Chỉ tính các trang dành cho khách, tách xem lại bài thi khỏi h
   assert.equal(guestPage('assignment-review',new URLSearchParams(),{user:{isGuest:true}}),null)
   assert.equal(guestPage('guest-results',params,{}),null)
   assert.equal(guestPage('guest-results',params,{user:{isGuest:true}}),'results')
+  assert.equal(guestPage('guest-practice',new URLSearchParams('from=library'),{}),'library')
+  assert.equal(guestPage('guest-practice',new URLSearchParams('homeworkId=h'),{}),'exams')
   assert.equal(guestPage('roadmap-math-11',params,{}),'roadmap')
 })
 
@@ -175,7 +177,7 @@ test('HSA và TSA mỗi kỳ thi có một mục ngang cấp với môn, đổi 
   ]
   const classes = [
     { id: 'toan', subject: 'Toán', grade: 12, chapters: [
-      { id: 'ham-so', name: 'Hàm số', lessons: [] }, ...tracks('toan')
+      { id: 'ham-so', name: 'Hàm số', lessons: [{ id: 'cuc-tri', name: 'Cực trị <b>' }] }, ...tracks('toan')
     ] },
     { id: 'hoa', subject: 'Hóa', grade: 12, chapters: tracks('hoa') },
     { id: 'toan11', subject: 'Toán', grade: 11, chapters: [] }
@@ -192,11 +194,24 @@ test('HSA và TSA mỗi kỳ thi có một mục ngang cấp với môn, đổi 
   await bindGuestPortalEvents()
   assert.deepEqual(values('track'), ['HSA', 'TSA'])
   await click({ class: 'toan' })
-  assert.deepEqual(values('chapter'), ['ham-so'])
+  const options = key => [...(tools.innerHTML.match(new RegExp(`data-filter="${key}"[\\s\\S]*?</select>`))?.[0] || '')
+    .matchAll(/<option value="([^"]*)"/g)].map(m => m[1])
+  const choose = (filter, value) => listeners.change({ target: { dataset: { filter }, value } })
+  assert.deepEqual(options('chapterId'), ['', 'ham-so'])
+  assert.deepEqual(options('lessonId'), [])
+  choose('chapterId', 'ham-so')
+  assert.deepEqual(options('lessonId'), ['', 'cuc-tri'])
+  assert.match(tools.innerHTML, /Cực trị &lt;b&gt;/)
+  choose('lessonId', 'cuc-tri')
+  assert.deepEqual([query.classId, query.chapterId, query.lessonId], ['toan', 'ham-so', 'cuc-tri'])
+  assert.match(tools.innerHTML, /value="cuc-tri" selected/)
+  choose('chapterId', '')
+  assert.deepEqual([query.classId, query.chapterId, query.lessonId], ['toan', undefined, undefined])
 
   await click({ track: 'TSA' })
   assert.deepEqual([query.classId, query.chapterId], ['toan', 'toan-tsa'])
   assert.deepEqual(values('branch'), ['toan', 'hoa'])
+  assert.deepEqual(options('chapterId'), [])
   assert.match(subjects.innerHTML, /data-track="TSA"[^>]*aria-pressed="true"/)
   assert.doesNotMatch(subjects.innerHTML, /data-(class=|track="HSA")[^>]*aria-pressed="true"/)
 
@@ -211,4 +226,58 @@ test('HSA và TSA mỗi kỳ thi có một mục ngang cấp với môn, đổi 
   assert.equal(query.chapterId, undefined)
   assert.equal(query.lessonId, undefined)
   assert.doesNotMatch(subjects.innerHTML, /data-track=|data-branch=/)
+})
+
+test('Phòng thi và kết quả nêu đúng quyền làm bài, mức điểm và bài chờ chấm', async t => {
+  const original = { hash: location.hash, user: state.user }
+  t.after(() => {
+    location.hash = original.hash
+    state.user = original.user
+  })
+  const list = {}
+  async function show(resource, user, items) {
+    state.user = user
+    location.hash = `#guest-${resource}`
+    const root = {
+      isConnected: true, dataset: { resource }, addEventListener() {}, querySelectorAll: () => [],
+      querySelector: selector => ({ '[data-list]': list, '[data-tools]': {}, '[data-subjects]': {} })[selector]
+    }
+    t.mock.method(document, 'querySelector', () => root)
+    t.mock.method(api, 'guestList', async name => name === 'catalog' ? { classes: [] } : { items, total: items.length, page: 1, limit: 5 })
+    await bindGuestPortalEvents()
+    return list.innerHTML.split('<article').slice(1)
+  }
+  const exam = (id, allowGuestPractice, attempts = 0) => ({ id, title: id, subject: 'Toán', grade: 12, allowGuestPractice, attempts, bestScore: null })
+  const [open, locked] = await show('exams', null, [exam('mo', true), exam('khoa', false)])
+  assert.match(open, /Luyện không cần tài khoản[\s\S]*data-practice="mo"/)
+  assert.match(locked, /Cần tài khoản/)
+  assert.doesNotMatch(locked, /data-practice/)
+
+  const member = { id: 'g', isGuest: true }
+  const [todo, done] = await show('exams', member, [exam('a', false), exam('b', false, 1)])
+  assert.match(todo, /Chưa thi/)
+  assert.doesNotMatch(todo, /Cần tài khoản/)
+  assert.match(done, /Đã thi[\s\S]*Thi lại/)
+
+  const rows = await show('results', member, [[8, 10], [4, 5], [5, 10], [4.9, 10], [null, 10]]
+    .map(([score, maxScore]) => ({ submissionId: 's', title: 'x', score, maxScore, submittedAt: '2026-12-20T00:00:00Z' })))
+  assert.deepEqual(rows.map(row => row.match(/data-band="(\w+)"/)[1]), ['high', 'high', 'mid', 'low', 'none'])
+  assert.match(rows[4], /Chờ chấm/)
+})
+
+test('Địa chỉ trang luyện tập giữ đúng tham số gửi API và nơi quay lại', async () => {
+  const read = hash => readPractice(new URLSearchParams(hash.split('?')[1]))
+  assert.deepEqual(read(practiceHash({ mode: 'daily', grade: 11 }, 'library')), { options: { mode: 'daily', grade: 11 }, from: 'library' })
+  assert.deepEqual(read(practiceHash({ mode: 'exam', homeworkId: 'h' })), { options: { mode: 'exam', homeworkId: 'h' }, from: 'exams' })
+  const redo = { mode: 'exam', homeworkId: 'h', ids: ['a', 'b'] }
+  assert.deepEqual(read(practiceHash(redo)).options, redo)
+  assert.equal(read('#guest-practice').options, null)
+
+  const { renderGuestPracticeView } = await import('../src/js/views/guest-practice.js')
+  const hash = location.hash
+  location.hash = '#guest-practice?homeworkId="><img src=x>&from=<script>'
+  const html = renderGuestPracticeView()
+  location.hash = hash
+  assert.match(html, /href="#guest-exams"/)
+  assert.doesNotMatch(html, /<img|<script|<dialog/)
 })

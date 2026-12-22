@@ -65,22 +65,28 @@ function library(main, params) {
     ${params.has('id') ? '<p role="alert">Không tìm thấy hoạt động. Hãy chọn lại từ danh mục.</p>' : ''}
     <div class="cl-row cl-filters">
       <input type="search" aria-label="Tìm thí nghiệm" placeholder="Tìm tên hoặc mã thí nghiệm…">
-      <select aria-label="Lớp"><option value="">Cả hai lớp</option><option value="11">Hóa 11</option><option value="12">Hóa 12</option></select>
+      <div class="cl-grades" role="group" aria-label="Lớp">${[['','Tất cả'],['11','Hóa 11'],['12','Hóa 12']].map(([value,text]) =>
+        `<button type="button" data-grade="${value}">${text}</button>`).join('')}</div>
       <select aria-label="Bài học"></select>
     </div>
-    <p data-count role="status"></p><div class="cl-cards"></div>`
-  const [grades, numbers] = main.querySelectorAll('select')
+    <p data-count role="status"></p><div class="cl-cards"></div>
+    <button type="button" class="cl-more" data-more hidden></button>`
+  const numbers = main.querySelector('select')
+  const more = main.querySelector('[data-more]')
+  const step = matchMedia('(max-width: 720px)').matches ? 12 : 24
+  let limit = step
   const input = main.querySelector('input')
-  grades.value = grade
   const normalize = str => str.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replaceAll('đ','d')
   function filter() {
     const q = normalize(input.value.trim())
     const items = catalog.filter(x => (!grade || x.grade === grade) && (!lesson || lesson === x.lesson) &&
       normalize(`${x.id} ${x.title} ${x.electro ? 'điện hóa' : ''}`).includes(q))
     main.querySelector('[data-count]').textContent = items.length ? `${items.length} hoạt động` : 'Không có kết quả. Thử đổi lớp, bài hoặc từ khóa.'
-    main.querySelector('.cl-cards').innerHTML = items.map(x => `
+    more.hidden = items.length <= limit
+    more.textContent = `Xem thêm ${Math.min(step, items.length - limit)} hoạt động`
+    main.querySelector('.cl-cards').innerHTML = items.slice(0, limit).map(x => `
       <a class="cl-card" href="${href(x.id)}">
-        <span class="cl-icon">${icon(x.electro ? 'bolt' : x.grade === '11' ? 'flask' : 'vials')}</span>
+        <span class="cl-icon" data-type="${x.electro ? 'electro' : x.grade}">${icon(x.electro ? 'bolt' : x.grade === '11' ? 'flask' : 'vials')}</span>
         <span><small>Hóa ${x.grade} · Bài ${x.lesson} · ${x.id}</small><b>${esc(x.title)}</b></span>
         ${icon('angle-right')}
       </a>`).join('')
@@ -90,11 +96,20 @@ function library(main, params) {
       lessons(grade).map(({no,title}) => `<option value="${no}">Bài ${no} – ${esc(title)}</option>`).join('')
     numbers.disabled = !grade
     numbers.value = String(lesson)
+    main.querySelectorAll('[data-grade]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.grade === grade)))
     filter()
   }
-  grades.onchange = () => { grade = grades.value; lesson = 0; update() }
-  numbers.onchange = () => { lesson = Number(numbers.value); filter() }
-  input.oninput = filter
+  main.querySelectorAll('[data-grade]').forEach(btn => {
+    btn.onclick = () => { grade = btn.dataset.grade; lesson = 0; limit = step; update() }
+  })
+  numbers.onchange = () => { lesson = Number(numbers.value); limit = step; filter() }
+  input.oninput = () => { limit = step; filter() }
+  more.onclick = () => {
+    const from = limit
+    limit += step
+    filter()
+    main.querySelectorAll('.cl-card')[from]?.focus({ preventScroll: true })
+  }
   update()
 }
 

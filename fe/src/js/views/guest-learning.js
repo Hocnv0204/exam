@@ -1,6 +1,6 @@
 import { api } from '../api.js'
 import { escapeHtml } from '../utils/download-helper.js'
-import { learningStore } from '../utils/guest-learning.js'
+import { learningStore, practiceHash } from '../utils/guest-learning.js'
 
 const esc = value => escapeHtml(String(value ?? ''))
 const icon = name => `<i class="fa-solid fa-${name}" aria-hidden="true"></i>`
@@ -45,16 +45,19 @@ export function bindLearning(root, member, active, params, getItems) {
   function refresh() {
     if (!active()) return
     const {streak,done} = store.progress()
-    bar.innerHTML = `<button class="gp-primary" data-daily>${icon(done ? 'circle-check':'bolt')} ${done ? 'Đã hoàn thành hôm nay' : 'Thử thách 5 câu'}</button>
-      <button data-shelf="results">${icon('fire')} ${streak} ngày · Góc luyện tập</button>
-      <button data-shelf="favorite">${icon('heart')} Yêu thích</button>
-      <button data-shelf="recent">${icon('clock-rotate-left')} Đọc gần đây</button>
+    bar.innerHTML = `<div class="gp-today"><span class="gp-streak ${streak ? 'gp-on' : ''}">${icon('fire')}<b>${streak}</b></span>
+        <div><strong>${done ? 'Đã xong thử thách hôm nay' : 'Thử thách hôm nay'}</strong>
+          <small>${streak ? `Chuỗi ${streak} ngày liên tiếp` : 'Trả lời xong chấm ngay'}</small></div>
+        <button type="button" class="${done ? 'gp-outline' : 'gp-primary'}" data-daily>${done ? 'Làm lại' : 'Làm 5 câu'}</button></div>
+      <div class="gp-shelves"><button type="button" data-shelf="results">${icon('chart-simple')} Góc luyện tập</button>
+        <button type="button" data-shelf="favorite">${icon('heart')} Yêu thích</button>
+        <button type="button" data-shelf="recent">${icon('clock-rotate-left')} Đọc gần đây</button></div>
       ${warning ? `<small role="alert">${esc(warning)}</small>` : ''}`
     root.querySelectorAll('[data-favorite]').forEach(btn => {
       const row = store.document(getItems().find(x=>x.id===btn.dataset.favorite) || {id:btn.dataset.favorite})
       btn.setAttribute('aria-pressed',String(!!row?.favorite))
-      const read = btn.parentElement.querySelector('[data-read]')
-      if (read) read.innerHTML = `${icon('book-open')} ${row?.page ? `Đọc tiếp · trang ${Number(row.page)}` : 'Xem bài tập'}`
+      const read = btn.closest('article').querySelector('[data-read]')
+      if (read) read.innerHTML = `${icon('book-open')} ${row?.page ? `Đọc tiếp · tr. ${Number(row.page)}` : 'Xem bài tập'}`
     })
   }
   function warn(err) {
@@ -80,7 +83,7 @@ export function bindLearning(root, member, active, params, getItems) {
         rows.map(d=>`<div class="gp-study-row"><a class="gp-outline" href="${link('library',d.id)}">${esc(d.title)}</a>
           <small>${d.page ? `Trang ${Number(d.page)}` : ''}</small></div>`).join('') || '<p>Chưa có tài liệu trong mục này.</p>'}
       ${store.more[category] ? '<button data-more>Tải thêm</button>' : ''}
-      ${!member ? '<button data-clear>Xóa dữ liệu học trên máy</button>' : ''}`
+      ${!member && (store.docs.length || store.results.length) ? '<button data-clear>Xóa dữ liệu học trên máy</button>' : ''}`
     body.querySelectorAll('[data-redo]').forEach(btn => {
       const row = wrong[btn.dataset.redo]
       btn.onclick = () => start({mode:'exam',homeworkId:row.homeworkId,ids:row.ids})
@@ -112,7 +115,7 @@ export function bindLearning(root, member, active, params, getItems) {
     if (file.protocol !== 'https:') throw new Error('Đường dẫn PDF không hợp lệ.')
     body.innerHTML = `<div class="gp-reader"></div><div class="gp-actions">
       <a target="_blank" rel="noopener noreferrer" href="${esc(file.href)}">Mở PDF ở tab mới</a></div>`
-    const related = root.querySelector(`[data-read="${CSS.escape(item.id)}"]`)?.parentElement.querySelector('a')
+    const related = root.querySelector(`[data-read="${CSS.escape(item.id)}"]`)?.closest('article').querySelector('.gp-link')
     if (related) body.lastElementChild.append(related.cloneNode(true))
     store.save(item,{viewed:true}).then(refresh).catch(warn)
     await renderPdfViewer(body.firstElementChild,url,{initialPage,signal,onPage(page) {
@@ -139,21 +142,8 @@ export function bindLearning(root, member, active, params, getItems) {
     }
     await qr.toCanvas(body.querySelector('canvas'),url,{width:220})
   }
-  async function start(options) {
-    const body = open(options.mode==='daily' ? 'Thử thách hôm nay' : 'Luyện tập miễn phí')
-    const signal = controller.signal
-    try {
-      const [data,mod] = await Promise.all([
-        api.guestAction('start-practice',options,{signal,silent:true}), import('./guest-practice.js')
-      ])
-      if (!active() || signal.aborted) return
-      mod.showPractice(body,data,options,signal,async result=>{
-        if (!active()) return
-        try { store.record(result); refresh() } catch (err) { warn(err) }
-      },start)
-    } catch (err) {
-      if (!signal.aborted) body.innerHTML = `<p>${esc(message(err))}</p><a href="#guest-exams">Đến Phòng thi</a>`
-    }
+  function start(options) {
+    window.location.hash = practiceHash(options,root.dataset.resource==='documents' ? 'library' : 'exams')
   }
   root.addEventListener('click',async e=>{
     const btn = e.target.closest('button')
@@ -162,7 +152,6 @@ export function bindLearning(root, member, active, params, getItems) {
     if ('dismiss' in d) return dialog.close()
     if (d.shelf) return shelf(d.shelf)
     if ('daily' in d) return start({mode:'daily',grade:params.grade || 12})
-    if (d.practice) return start({mode:'exam',homeworkId:d.practice})
     const item = getItems().find(x=>x.id===(d.read || d.favorite || d.share))
     if (!item) return
     try {

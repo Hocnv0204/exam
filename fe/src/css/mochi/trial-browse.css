@@ -17,7 +17,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 14px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--pill);
   background: var(--m-surface);
   color: var(--m-ok);
@@ -69,7 +69,7 @@
   align-items: center;
   justify-content: center;
   padding: 48px 24px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-xl);
   background: var(--m-surface);
   text-align: center;
@@ -133,7 +133,7 @@
   justify-content: space-between;
   min-height: 220px;
   padding: 22px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-lg);
   background: var(--m-surface);
   box-shadow: var(--shadow);
@@ -175,7 +175,7 @@
   width: 48px;
   height: 48px;
   border-radius: var(--pill);
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   background: var(--m-surface2);
   color: var(--m-accent);
   font-size: 20px;
@@ -280,7 +280,7 @@
   flex-wrap: wrap;
   gap: 20px;
   padding: 24px 28px;
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-xl);
   background: var(--m-surface);
   box-shadow: var(--shadow-lg);
@@ -301,7 +301,7 @@
   width: 52px;
   height: 52px;
   border-radius: var(--pill);
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   background: var(--m-accent-soft);
   color: var(--m-accent);
   font-size: 22px;
@@ -340,7 +340,7 @@
   gap: 8px;
   min-height: 44px;
   padding: 0 22px;
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: var(--pill);
   background: var(--m-accent2);
   color: var(--m-accent-ink);
@@ -383,7 +383,7 @@
   gap: 8px;
   min-height: 44px;
   padding: 0 16px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--pill);
   background: var(--m-surface);
   color: var(--m-ink);
@@ -418,7 +418,7 @@
   flex-wrap: wrap;
   gap: 20px;
   padding: 24px 28px;
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-xl);
   background: var(--m-surface);
   box-shadow: var(--shadow-lg);
@@ -439,7 +439,7 @@
   width: 60px;
   height: 60px;
   border-radius: var(--r-lg);
-  border: 2px solid var(--m-ink);
+  border: 1px solid var(--m-line);
   background: var(--m-accent-soft);
   color: var(--m-accent);
   font-size: 26px;
@@ -533,7 +533,7 @@
   gap: 16px;
   padding: 16px 20px;
   min-height: 64px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-left: 6px solid var(--m-ok);
   border-radius: var(--r-md);
   background: var(--m-surface);
@@ -577,7 +577,7 @@
   width: 36px;
   height: 36px;
   border-radius: var(--pill);
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   background: var(--m-surface2);
   color: var(--m-ink);
   font-family: var(--fh);
@@ -687,7 +687,7 @@
 /* Right Guide Column (>= 1024px) */
 .m-roadmap.m-trial .m-trial-guide-card {
   padding: 22px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-xl);
   background: var(--m-surface);
   box-shadow: var(--shadow-sm);

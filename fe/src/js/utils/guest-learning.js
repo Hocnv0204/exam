@@ -99,3 +99,20 @@ export function learningStore(member, active) {
     }
   }
 }
+
+// Địa chỉ trang luyện tập. `from` giữ nơi để quay lại.
+export function practiceHash({ mode, grade, homeworkId, ids }, from = 'exams') {
+  const query = new URLSearchParams(mode === 'daily' ? { mode, grade } : { homeworkId })
+  if (ids?.length) query.set('ids', ids.join(','))
+  query.set('from', from)
+  return `#guest-practice?${query}`
+}
+
+export function readPractice(params) {
+  const from = params.get('from') === 'library' ? 'library' : 'exams'
+  const homeworkId = params.get('homeworkId')
+  const ids = params.get('ids')?.split(',').filter(Boolean)
+  const options = params.get('mode') === 'daily' ? { mode: 'daily', grade: params.get('grade') === '11' ? 11 : 12 }
+    : homeworkId ? { mode: 'exam', homeworkId, ...(ids?.length && { ids }) } : null
+  return { options, from }
+}

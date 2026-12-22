@@ -7,6 +7,7 @@ import { renderMascot } from '../components/mascot.js'
 import { renderMochiPublicTopbar, bindMochiPublicTopbar } from '../components/mochi-public-topbar.js'
 import { TUTOR_PROFILE } from '../data/tutor-profile.js'
 import { bindLearning } from './guest-learning.js'
+import { practiceHash } from '../utils/guest-learning.js'
 
 const pages = {
   'guest-library': ['documents', 'Tài liệu học tập', 'Chọn lớp, tìm bài và tải PDF miễn phí.'],
@@ -18,7 +19,8 @@ const esc = value => escapeHtml(String(value ?? ''))
 const icon = name => `<i class="fa-solid fa-${name}" aria-hidden="true"></i>`
 const label = item => `${esc(item.subject)} ${esc(item.grade)}`
 const number = value => Number(value).toLocaleString('vi-VN', { maximumFractionDigits: 2 })
-const loading = '<div class="gp-panel gp-empty" role="status">Đang tải…</div>'
+const loading = `<div class="gp-panel" role="status"><span class="gp-sr">Đang tải…</span>
+  ${'<div class="gp-skeleton" aria-hidden="true"><i></i><div><i></i><i></i></div></div>'.repeat(4)}</div>`
 const reset = '<button type="button" data-reset>Xóa bộ lọc</button>'
 const select = (key, title, options, active) => `
   <select data-filter="${key}" aria-label="${title}">${options.map(([value, text]) =>
@@ -37,22 +39,18 @@ export function renderGuestPortalView() {
     ${renderMochiPublicTopbar({ active: route })}
     <main class="gp-main">
       <section class="gp-hero">
-        <div><h1>${title}</h1><p>${subtitle}</p>
-          <div class="gp-grade">${icon('graduation-cap')}<span>Lớp của tôi</span>
-            ${select('grade', 'Lớp của tôi', [[11, 'Lớp 11'], [12, 'Lớp 12']], savedGrade())}
+        <div class="gp-intro"><h1>${title}</h1><p>${subtitle}</p>
+          <div class="gp-grade" role="radiogroup" aria-label="Lớp của tôi">
+            ${[11, 12].map(n => `<label><input type="radio" name="gp-grade" data-filter="grade" value="${n}" ${n === savedGrade() ? 'checked' : ''}><span>Lớp ${n}</span></label>`).join('')}
           </div>
         </div>
-        <div class="gp-art" aria-hidden="true">${icon('flask')}${renderMascot({ size: 178, mood: 'cheer' })}${icon('square-root-variable')}</div>
+        <div class="gp-art" aria-hidden="true">${renderMascot({ size: 132, mood: 'cheer' })}</div>
+        ${restricted ? '' : '<div data-learning class="gp-learning"></div>'}
       </section>
       ${restricted ? '<p class="gp-panel gp-empty">Cần tài khoản khách để xem kết quả. <a href="#login?guest=1">Đăng nhập</a></p>' : `
-        <div data-learning class="gp-learning"></div>
-        <div class="${resource === 'documents' ? 'gp-library' : ''}">
-          <div data-subjects></div>
-          <section>
-            <div data-tools class="gp-tools"></div>
-            <div data-list tabindex="-1" aria-live="polite">${loading}</div>
-          </section>
-        </div>`}
+        <div data-subjects></div>
+        <div data-tools class="gp-tools"></div>
+        <div data-list tabindex="-1" aria-live="polite">${loading}</div>`}
       <dialog class="gp-dialog" aria-labelledby="gp-dialog-title"></dialog>
       <dialog class="gp-study" aria-labelledby="gp-study-title"></dialog>
     </main>
@@ -76,27 +74,6 @@ function libraryTracks(classes, grade) {
 const subjectIcon = c => c.subject === 'Hóa' ? 'flask' : 'square-root-variable'
 const selectedTrack = (tracks, chapterId) => tracks.find(t => t.branches.some(b => b.chapter.id === chapterId))
 
-function libraryMenu(chapters, tracks, activeTrack, { classId, chapterId, lessonId }) {
-  const lessonList = chapter => `<div class="gp-lessons"><button type="button" data-lesson="" aria-pressed="${!lessonId}">Cả chương</button>
-    ${chapter.lessons.map((l, j) => `<button type="button" data-lesson="${esc(l.id)}" aria-pressed="${l.id === lessonId}">Bài ${j + 1}. ${esc(l.name)}</button>`).join('')}</div>`
-  if (activeTrack) {
-    const chapter = chapters.find(ch => ch.id === chapterId)
-    return `<h4>${esc(chapter.name)}</h4>
-      ${activeTrack.branches.map(({ subject }) => `<button type="button" data-branch="${esc(subject.id)}" aria-pressed="${subject.id === classId}">
-        ${icon(subjectIcon(subject))}${label(subject)}</button>`).join('')}
-      ${chapter.lessons.length ? lessonList(chapter) : ''}`
-  }
-  const regular = chapters.filter(ch => !selectedTrack(tracks, ch.id))
-  if (!regular.length) return ''
-  return `<h4>Chương &amp; bài học</h4>
-    ${regular.map((c, i) => {
-      const open = chapterId === c.id
-      return `<button type="button" data-chapter="${esc(c.id)}" aria-expanded="${open}">
-        ${icon(open ? 'chevron-down' : 'chevron-right')}<span>${i + 1}. ${esc(c.name)}</span></button>
-        ${open ? lessonList(c) : ''}`
-    }).join('')}`
-}
-
 function filters(resource, classes, params, member, tracks) {
   const { grade, classId, chapterId, lessonId, kind, sort, q, status, scoreBand } = params
   const library = resource === 'documents'
@@ -108,14 +85,18 @@ function filters(resource, classes, params, member, tracks) {
     .map(c => tab(c.id, label(c), subjectIcon(c))).join('')
   const trackTabs = tracks.map(t => `<button type="button" data-track="${t.code}" aria-pressed="${t === activeTrack}">
     ${icon(t.icon)}${t.code}</button>`).join('')
-  const subjects = library ? `<aside class="gp-panel gp-side"><h3>Môn học</h3>${tabs}${trackTabs}
-    ${libraryMenu(chapters, tracks, activeTrack, params)}</aside>` : `<div class="gp-tabs">${tabs}</div>`
+  const branches = activeTrack ? `<div class="gp-tabs" role="group" aria-label="Môn của ${activeTrack.code}">${activeTrack.branches.map(({ subject }) =>
+    `<button type="button" data-branch="${esc(subject.id)}" aria-pressed="${subject.id === classId}">${icon(subjectIcon(subject))}${label(subject)}</button>`).join('')}</div>` : ''
+  const subjects = `<div class="gp-tabs" role="group" aria-label="Môn học">${tabs}${trackTabs}</div>${branches}`
+  // Kỳ thi HSA/TSA đã có nút riêng nên không lặp lại trong ô chọn chương.
+  const topics = chapters.filter(c => !selectedTrack(tracks, c.id)).map((c, i) => [c.id, library ? `${i + 1}. ${c.name}` : c.name])
+  const lessons = chapters.find(c => c.id === chapterId)?.lessons || []
+  const places = resource === 'results' ? '' : (topics.length && !activeTrack ? select('chapterId', 'Chương', [['', 'Tất cả chương'], ...topics], chapterId) : '')
+    + (lessons.length ? select('lessonId', 'Bài học', [['', 'Tất cả bài'], ...lessons.map((l, i) => [l.id, library ? `Bài ${i + 1}. ${l.name}` : l.name])], lessonId) : '')
   const tools = `<label class="gp-search">${icon('magnifying-glass')}
-    <input type="search" aria-label="Tìm kiếm" maxlength="150" value="${esc(q)}" placeholder="${library ? 'Tìm tài liệu theo tên, chương hoặc bài…' : 'Tìm đề thi…'}"></label>
+    <input type="search" aria-label="Tìm kiếm" maxlength="150" value="${esc(q)}" placeholder="${library ? 'Tìm tài liệu theo tên, chương hoặc bài…' : 'Tìm đề thi…'}"></label>${places}
     ${library ? select('kind', 'Loại tài liệu', [['', 'Tất cả loại'], ...Object.entries(kinds)], kind)
       + select('sort', 'Sắp xếp', [['new', 'Mới nhất'], ['popular', 'Tải nhiều']], sort) : ''}
-    ${resource === 'exams' && current ? select('chapterId', 'Chương', [['', 'Tất cả chương'], ...chapters.map(c => [c.id, c.name])], chapterId) : ''}
-    ${resource === 'exams' && chapterId ? select('lessonId', 'Bài học', [['', 'Tất cả bài'], ...(chapters.find(c=>c.id===chapterId)?.lessons || []).map(l=>[l.id,l.name])],lessonId) : ''}
     ${resource === 'exams' && member ? select('status', 'Trạng thái', [['', 'Mọi trạng thái'], ['done', 'Đã thi'], ['todo', 'Chưa thi']], status) : ''}
     ${resource === 'results' ? select('scoreBand', 'Mức điểm', [['', 'Mọi mức điểm'], ['high', 'Từ 8 điểm'], ['mid', '5 đến dưới 8 điểm'], ['low', 'Dưới 5 điểm']], scoreBand) : ''}`
   return { subjects, tools }
@@ -137,7 +118,7 @@ function pager({ items, total, page, limit }) {
 function related(item, target) {
   const query = new URLSearchParams({ grade:item.grade,classId:item.classId,chapterId:item.chapterId })
   if (item.lessonId) query.set('lessonId',item.lessonId)
-  return `<a class="gp-outline" href="#guest-${target}?${esc(query.toString())}">${target === 'exams' ? 'Luyện theo bài' : 'Tài liệu liên quan'}</a>`
+  return `<a class="gp-link" href="#guest-${target}?${esc(query.toString())}">${target === 'exams' ? 'Luyện theo bài' : 'Tài liệu liên quan'} ${icon('arrow-right')}</a>`
 }
 
 function documents(data, classes, params) {
@@ -151,19 +132,19 @@ function documents(data, classes, params) {
       const ch = classes.find(c => c.id === d.classId)?.chapters.find(c => c.id === d.chapterId)
       const topic = ch?.lessons.find(l => l.id === d.lessonId)
       const size = d.sizeBytes >= 1048576 ? `${number(d.sizeBytes / 1048576)} MB` : `${number(Math.ceil(d.sizeBytes / 1024))} KB`
-      return `<article class="gp-file">
-        <span class="gp-paper">${icon('file-pdf')}</span>
-        <div><h3>${esc(d.title)}</h3><p>${[label(d), esc(ch?.name), esc(topic?.name)].filter(Boolean).join(' · ')}</p>
-          <div class="gp-meta"><span class="gp-tag ${d.kind === 'REVIEW' ? 'gp-ok' : d.kind === 'EXERCISE' ? 'gp-blue' : ''}">${esc(kinds[d.kind])}</span>
-            PDF · ${size} · <span data-count>${number(d.downloads)} lượt tải</span></div>
-          <div class="gp-actions">
-            <button class="gp-primary" data-read="${esc(d.id)}">${icon('book-open')} Xem bài tập</button>
-            ${related(d,'exams')}
-            <button data-favorite="${esc(d.id)}" aria-pressed="false" aria-label="Yêu thích" title="Yêu thích">${icon('heart')}</button>
-            <button data-share="${esc(d.id)}" aria-label="Chia sẻ tài liệu" title="Chia sẻ và QR">${icon('share-nodes')}</button>
-          </div><span role="status"></span>
+      return `<article class="gp-doc" data-kind="${esc(d.kind)}">
+        <span class="gp-paper" aria-hidden="true">${icon({ THEORY: 'book', EXERCISE: 'pen-ruler', REVIEW: 'file-circle-check' }[d.kind] || 'file-pdf')}</span>
+        <div class="gp-doc-body"><h3>${esc(d.title)}</h3><p>${[label(d), esc(ch?.name), esc(topic?.name)].filter(Boolean).join(' · ')}</p>
+          <div class="gp-meta"><span class="gp-tag gp-kind">${esc(kinds[d.kind])}</span>
+            <span>PDF · ${size} · <span data-count>${number(d.downloads)} lượt tải</span></span>${related(d, 'exams')}</div>
         </div>
-        <button type="button" data-download="${esc(d.id)}">${icon('download')} Tải PDF</button>
+        <button class="gp-icon gp-fav" type="button" data-favorite="${esc(d.id)}" aria-pressed="false" aria-label="Yêu thích" title="Yêu thích">${icon('heart')}</button>
+        <div class="gp-doc-actions">
+          <button class="gp-icon" type="button" data-share="${esc(d.id)}" aria-label="Chia sẻ tài liệu" title="Chia sẻ và QR">${icon('share-nodes')}</button>
+          <button type="button" data-download="${esc(d.id)}">${icon('download')} Tải PDF</button>
+          <button class="gp-primary" type="button" data-read="${esc(d.id)}">${icon('book-open')} Xem bài tập</button>
+        </div>
+        <span role="status"></span>
       </article>`
     }).join('')}</div>`
 }
@@ -171,16 +152,29 @@ function documents(data, classes, params) {
 function exams(items, member) {
   return `<div class="gp-cards">${items.map(x => {
     const done = member && x.attempts > 0
-    const status = done ? `Đã thi${x.bestScore == null ? '' : ` · ${number(x.bestScore)} điểm`}` : 'Đang mở'
+    const free = x.allowGuestPractice
+    const status = done ? `<span class="gp-tag gp-ok">Đã thi${x.bestScore == null ? '' : ` · ${number(x.bestScore)} điểm`}</span>`
+      : member ? '<span class="gp-tag">Chưa thi</span>'
+        : free ? '<span class="gp-tag gp-ok">Luyện không cần tài khoản</span>'
+          : `<span class="gp-tag gp-quiet">${icon('lock')} Cần tài khoản</span>`
     return `<article class="gp-panel gp-exam">
-      <div class="gp-between"><span class="gp-tag ${x.subject === 'Toán' ? 'gp-blue' : ''}">${label(x)}</span><span class="gp-tag gp-ok">${status}</span></div>
+      <div class="gp-between"><span class="gp-tag gp-subject" data-subject="${esc(x.subject)}">${label(x)}</span>${status}</div>
       <h2>${esc(x.title)}</h2>
-      <div class="gp-meta">${icon('file-lines')} ${esc(x.questionCount)} câu ${icon('clock')} ${esc(x.durationMinutes)} phút</div>
-      ${x.allowGuestPractice ? `<button class="gp-primary" data-practice="${esc(x.id)}">${icon('pen')} Luyện miễn phí</button>` : ''}
-      <button type="button" class="${x.allowGuestPractice ? 'gp-outline' : 'gp-primary'}" data-exam="${esc(x.id)}">${member ? '' : icon('lock')}${done ? 'Thi lại' : 'Vào thi'} ${icon('arrow-right')}</button>
-      <div class="gp-actions">${related(x,'library')}<button data-share="${esc(x.id)}" aria-label="Chia sẻ đề" title="Chia sẻ và QR">${icon('share-nodes')}</button></div>
+      <div class="gp-meta"><span>${icon('file-lines')} ${esc(x.questionCount)} câu</span><span>${icon('clock')} ${esc(x.durationMinutes)} phút</span></div>
+      <div class="gp-exam-go">
+        ${free ? `<a class="gp-primary" data-practice="${esc(x.id)}" href="${esc(practiceHash({ homeworkId: x.id }))}">${icon('pen')} Luyện miễn phí</a>` : ''}
+        <button type="button" class="${free ? 'gp-outline' : 'gp-primary'}" data-exam="${esc(x.id)}">${done ? 'Thi lại' : 'Vào thi'} ${icon('arrow-right')}</button>
+      </div>
+      <div class="gp-exam-foot">${related(x, 'library')}<button class="gp-icon" type="button" data-share="${esc(x.id)}" aria-label="Chia sẻ đề" title="Chia sẻ và QR">${icon('share-nodes')}</button></div>
     </article>`
   }).join('')}</div>`
+}
+
+// Cùng mốc với bộ lọc "Mức điểm", quy về thang 10.
+function scoreBandOf({ score, maxScore }) {
+  if (score == null || !(maxScore > 0)) return 'none'
+  const value = 10 * score / maxScore
+  return value >= 8 ? 'high' : value >= 5 ? 'mid' : 'low'
 }
 
 function results({ items, total }) {
@@ -194,8 +188,8 @@ function results({ items, total }) {
   ]
   return `<div class="gp-cards gp-stats">${stats.map(([name, value]) => `<div class="gp-panel"><small>${name}</small><strong>${value}</strong></div>`).join('')}</div>
     <div class="gp-panel">${items.map(x => `<article class="gp-file">
-      <span class="gp-score">${x.score == null ? 'Chờ chấm' : `${number(x.score)}/${number(x.maxScore)}`}</span>
-      <div><h3>${esc(x.title)}</h3><p>${label(x)} · ${new Date(x.submittedAt).toLocaleString('vi-VN')}
+      <span class="gp-score" data-band="${scoreBandOf(x)}">${x.score == null ? 'Chờ chấm' : `<b>${number(x.score)}</b><small>/${number(x.maxScore)}</small>`}</span>
+      <div><h3>${esc(x.title)}</h3><p>${label(x)} · ${new Date(x.submittedAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}
         ${x.correctCount == null ? '' : ` · ${esc(x.correctCount)} đúng`}${x.wrongCount == null ? '' : ` · ${esc(x.wrongCount)} sai`}</p></div>
       <a class="gp-outline" href="#assignment-review?submissionId=${encodeURIComponent(x.submissionId)}">Xem chi tiết ${icon('chevron-right')}</a>
     </article>`).join('')}</div>`
@@ -293,17 +287,28 @@ export function bindGuestPortalEvents() {
     if (!params.id) {
       try { localStorage.setItem(filterKey,new URLSearchParams({classId:params.classId,chapterId:params.chapterId,lessonId:params.lessonId}).toString()) } catch {}
     }
-    const grade = root.querySelector('[data-filter=grade]')
-    if (grade) grade.value = String(params.grade || savedGrade())
+    root.querySelectorAll('[data-filter=grade]').forEach(radio => { radio.checked = Number(radio.value) === (params.grade || savedGrade()) })
     const focused = document.activeElement
     tracks = resource === 'documents' && isMochiUI() ? libraryTracks(classes, params.grade) : []
     const { subjects, tools } = filters(resource, classes, params, member, tracks)
-    root.querySelector('[data-subjects]').innerHTML = subjects
-    root.querySelector('[data-tools]').innerHTML = tools
-    // Giữ vị trí bàn phím khi thay nhánh chương/bài.
-    for (const attr of ['data-class', 'data-track', 'data-branch', 'data-chapter', 'data-lesson']) {
-      if (focused?.hasAttribute(attr)) root.querySelector(`[${attr}="${CSS.escape(focused.getAttribute(attr))}"]`)?.focus()
+    const side = root.querySelector('[data-subjects]')
+    const scrolled = side.querySelector?.('.gp-tabs')?.scrollLeft || 0
+    side.innerHTML = subjects
+    const tabRow = side.querySelector?.('.gp-tabs')
+    if (tabRow) {
+      tabRow.scrollLeft = scrolled
+      // Điện thoại: hàng môn cuộn ngang, luôn để lộ mục đang chọn.
+      const row = tabRow.getBoundingClientRect()
+      const chosen = tabRow.querySelector('[aria-pressed=true]')?.getBoundingClientRect()
+      if (chosen?.right > row.right) tabRow.scrollLeft += chosen.right - row.right
+      else if (chosen?.left < row.left) tabRow.scrollLeft += chosen.left - row.left
     }
+    root.querySelector('[data-tools]').innerHTML = tools
+    // Giữ vị trí bàn phím khi vẽ lại bộ lọc.
+    for (const attr of ['data-class', 'data-track', 'data-branch']) {
+      if (focused?.hasAttribute(attr)) root.querySelector(`[${attr}="${CSS.escape(focused.getAttribute(attr))}"]`)?.focus({ preventScroll: true })
+    }
+    if (focused?.matches?.('select[data-filter]')) root.querySelector(`[data-tools] [data-filter="${focused.dataset.filter}"]`)?.focus({ preventScroll: true })
   }
 
   async function load(scroll = false) {
@@ -335,7 +340,7 @@ export function bindGuestPortalEvents() {
       }
       if (!items.length) {
         const text = { documents: 'Chưa có tài liệu phù hợp', exams: 'Chưa có đề đang mở', results: 'Chưa có kết quả thi' }
-        list.innerHTML = `<div class="gp-panel gp-empty"><h3>${text[resource]}</h3><p>Thử chọn lớp hoặc môn học khác.</p>${reset}</div>`
+        list.innerHTML = `<div class="gp-panel gp-empty">${renderMascot({ size: 84 })}<h3>${text[resource]}</h3><p>Thử chọn lớp hoặc môn học khác.</p>${reset}</div>`
       } else {
         const rows = resource === 'documents' ? documents(data, classes, params)
           : resource === 'exams' ? exams(items, member) : results(data)
@@ -374,7 +379,7 @@ export function bindGuestPortalEvents() {
     } else if (key === 'chapterId') {
       params.lessonId = ''
       controls()
-    }
+    } else if (key === 'lessonId') controls()
     load(key === 'limit')
   })
   root.addEventListener('click', async e => {
@@ -401,8 +406,6 @@ export function bindGuestPortalEvents() {
       if (!branch) return
       Object.assign(params, { classId: branch.subject.id, chapterId: branch.chapter.id, lessonId: '' })
     } else if ('class' in d) Object.assign(params, { classId: d.class, chapterId: '', lessonId: '' })
-    else if ('chapter' in d) Object.assign(params, { chapterId: params.chapterId === d.chapter ? '' : d.chapter, lessonId: '' })
-    else if ('lesson' in d) params.lessonId = d.lesson
     else if ('reset' in d) Object.assign(params, defaults, { scoreBand: '', status: '' })
     else return
     leaveSharedLink()

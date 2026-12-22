@@ -28,7 +28,7 @@ export function renderMochiLoginView() {
   return `
     <div class="m-login" data-login-theme="${theme}">
       <div class="m-login-topbar">
-        <span class="m-login-brand">${renderMascot({ mood: 'happy', size: 40 })}<span>EduPortal</span></span>
+        <a class="m-login-brand" href="#gioi-thieu" aria-label="EduPortal, về trang chủ">${renderMascot({ mood: 'happy', size: 40 })}<span>EduPortal</span></a>
         <div class="m-login-themes" role="group" aria-label="Chế độ màu">
           ${LOGIN_THEMES.filter(t => STUDENT_THEMES.includes(t.id)).map(t => `
             <button type="button" class="m-login-theme" data-login-theme-option="${t.id}" aria-pressed="${t.id === theme}" aria-label="Chế độ ${t.label}" title="${t.label}">

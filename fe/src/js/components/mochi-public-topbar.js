@@ -29,9 +29,9 @@ export function renderMochiPublicTopbar({ active = '' } = {}) {
   return `<header class="gp-header"><div class="gp-bar">
     <a class="gp-logo" href="#gioi-thieu">${renderMascot({ size: 42 })}EduPortal</a>
     <nav aria-label="Cổng học tập">
-      ${link('gioi-thieu', 'Giới thiệu')}
+      ${link('gioi-thieu', 'Giới thiệu', 'house')}
       <details class="gp-roads">
-        <summary class="${subject ? 'gp-current' : ''}"><i class="fa-solid fa-route" aria-hidden="true"></i>Lộ trình${subject ? ` · ${escapeHtml(subject.label)}` : ''} ${arrow}</summary>
+        <summary class="${subject ? 'gp-current' : ''}"><i class="fa-solid fa-route" aria-hidden="true"></i><span>Lộ trình${subject ? `<span class="gp-road"> · ${escapeHtml(subject.label)}</span>` : ''}</span> ${arrow}</summary>
         <div class="gp-menu">${ROADMAP_SUBJECTS.map(s => `
           <a href="#${escapeHtml(s.route)}" ${current(s.route)}>
             <i class="fa-solid ${escapeHtml(s.icon)}" aria-hidden="true"></i>

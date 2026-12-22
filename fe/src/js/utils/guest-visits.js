@@ -10,6 +10,8 @@ export function guestPage(route, params, { user, token }) {
   if ((user || token) && !user?.isGuest) return null
   if (route === 'guest-results' && !user?.isGuest) return null
   if (['homework-attempt', 'assignment-review'].includes(route) && params.get('trial') === 'true') return 'trial'
+  // Luyện tập thuộc trang đã mở nó, để thống kê không đổi.
+  if (route === 'guest-practice') return params.get('from') === 'library' ? 'library' : 'exams'
   return pages.get(route) || null
 }
 

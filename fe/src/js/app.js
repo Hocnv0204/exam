@@ -180,6 +180,7 @@ const routes = {
   'guest-library': portalRoute,
   'guest-exams': portalRoute,
   'guest-results': portalRoute,
+  'guest-practice': { loader: () => import('./views/guest-practice.js'), renderName: 'renderGuestPracticeView', bindName: 'bindGuestPracticeEvents' },
   'admin-guest-portal': { loader: () => import('./views/admin-guest-portal.js'), renderName: 'renderAdminGuestPortalView', bindName: 'bindAdminGuestPortalEvents' },
   login: { render: renderLoginView, bind: bindLoginEvents },
   'gioi-thieu': { loader: () => import('./views/mochi/tutor-intro.js'), renderName: 'renderTutorIntroView', bindName: 'bindTutorIntroEvents' },
@@ -248,7 +249,7 @@ async function router() {
       return
     }
     const isTrialMode = params.get('trial') === 'true' || hash === 'trial' || hash.startsWith('roadmap')
-    const guestRoutes = ['chem-lab', 'guest-library', 'guest-exams', 'login', 'gioi-thieu', 'trial', 'roadmap', 'roadmap-12', 'roadmap-11', 'roadmap-math-12', 'roadmap-math-11', 'homework-attempt', 'assignment-review']
+    const guestRoutes = ['chem-lab', 'guest-library', 'guest-exams', 'guest-practice', 'login', 'gioi-thieu', 'trial', 'roadmap', 'roadmap-12', 'roadmap-11', 'roadmap-math-12', 'roadmap-math-11', 'homework-attempt', 'assignment-review']
     if (!guestRoutes.includes(hash)) {
       window.location.hash = '#login'
       return
@@ -307,7 +308,7 @@ async function router() {
     const adminOnlyRoutes = ['admin-dashboard', 'students', 'grade-blocks', 'classes', 'classes-admin', 'curriculum', 'create-homework', 'homework', 'homework-mgmt', 'admin-history', 'question-bank', 'question-appeals', 'exam-proctoring', 'tuition-ledger', 'activity-logs', 'trial-management', 'integrations']
     const studentOnlyRoutes = ['student-dashboard', 'my-classes', 'my-homeworks', 'homework-attempt', 'history', 'exam-room', 'attendance', 'achievements']
 
-    if (state.user.isGuest && !hash.startsWith('roadmap') && !['chem-lab', 'guest-library', 'guest-exams', 'guest-results',
+    if (state.user.isGuest && !hash.startsWith('roadmap') && !['chem-lab', 'guest-library', 'guest-exams', 'guest-results', 'guest-practice',
       'gioi-thieu', 'trial', 'homework-attempt', 'assignment-review', 'exam-room', 'login'].includes(hash)) {
       window.location.hash = hash === 'history' ? '#guest-results' : '#guest-exams'
       return

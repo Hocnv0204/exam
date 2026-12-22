@@ -1,9 +1,9 @@
 /* Khung trang HỌC THỬ Mochi. Token màu, font, thanh trên lấy từ roadmap.css (.m-roadmap).
    Mọi rule nằm dưới .m-roadmap.m-trial. Màn A–D: trial-browse.css, trial-detail.css. */
 .m-roadmap.m-trial .m-trial-main {
-  max-width: 1360px;
+  width: min(1176px, 92%);
   margin: 0 auto;
-  padding: 24px 20px 64px;
+  padding: 24px 0 64px;
   box-sizing: border-box;
 }
 
@@ -22,7 +22,7 @@
   gap: 8px;
   min-height: 44px;
   padding: 0 18px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--pill);
   background: var(--m-surface);
   color: var(--m-ink);
@@ -36,7 +36,7 @@
 
 .m-roadmap.m-trial .m-trial-subtab.is-active {
   background: var(--m-accent);
-  border-color: var(--m-ink);
+  border-color: var(--m-accent);
   color: var(--m-accent-ink);
   box-shadow: var(--shadow-sm);
 }
@@ -62,7 +62,7 @@
   align-items: center;
   gap: 8px;
   padding: 48px 20px;
-  border: 2px solid var(--m-line);
+  border: 1px solid var(--m-line);
   border-radius: var(--r-xl);
   background: var(--m-surface);
   text-align: center;
@@ -98,7 +98,16 @@
 }
 
 @media (max-width: 640px) {
-  .m-roadmap.m-trial .m-trial-main { padding: 16px 16px 48px; }
+  .m-roadmap.m-trial .m-trial-main { padding: 14px 0 24px; }
   .m-roadmap.m-trial .m-trial-skeleton { grid-template-columns: minmax(0, 1fr); }
   .m-roadmap.m-trial .m-trial-skeleton span { height: 72px; }
 }
+
+/* Bố cục 2026-12: tiêu đề gọn, thẻ phẳng, đồng bộ với Tài liệu và Phòng thi. */
+.m-roadmap.m-trial .m-trial-subtab.is-active { border-color: var(--m-accent); box-shadow: none; }
+.m-roadmap.m-trial .m-trial-title { font-size: clamp(25px, 3.4vw, 40px); letter-spacing: -.03em; text-wrap: balance; }
+.m-roadmap.m-trial .m-trial-subtitle { max-width: 64ch; }
+.m-roadmap.m-trial .m-trial-class-card, .m-roadmap.m-trial .m-trial-lesson-card, .m-roadmap.m-trial .m-trial-detail-card, .m-roadmap.m-trial .m-trial-guide-card { border-radius: 18px; box-shadow: none; }
+.m-roadmap.m-trial .m-trial-class-card:hover, .m-roadmap.m-trial .m-trial-lesson-card:hover { box-shadow: var(--shadow); }
+.m-roadmap.m-trial .m-trial-banner { border: 0; border-radius: 22px; background: var(--m-accent-soft); box-shadow: none; }
+.m-roadmap.m-trial .m-trial-btn-register, .m-roadmap.m-trial .m-trial-btn-back { border-radius: 12px; box-shadow: none; }
