@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { requireAuth } from '../../shared/auth-middleware.ts'
 import { createServiceRoleClient } from '../../shared/supabase-client.ts'
 import { handleCors, jsonResponse, errorResponse } from '../../shared/response-helper.ts'
+import { toPublicQuestion } from '../../shared/public-question.ts'
 
 serve(async (req: Request) => {
   const corsRes = handleCors(req)
@@ -223,7 +224,7 @@ serve(async (req: Request) => {
           answerKey: qa || null,
         }
       }
-      return q
+      return toPublicQuestion(q)
     })
 
     return jsonResponse({
