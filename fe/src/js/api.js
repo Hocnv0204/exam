@@ -868,7 +868,8 @@ export const api = {
     for (const [key, value] of Object.entries(params)) {
       if (value != null && value !== '') search.set(key, value)
     }
-    const anonymous = !state.token && ['catalog', 'documents', 'exams', 'site-content'].includes(resource) && !params.admin
+    // Nội dung giới thiệu là công khai: không gửi token, để phiên hết hạn không làm đăng xuất.
+    const anonymous = !params.admin && (resource === 'site-content' || !state.token && ['catalog', 'documents', 'exams'].includes(resource))
     return request(`guest-portal?${search}`, { ...options, method: 'GET', isPublic: anonymous, omitAuthorization: anonymous,
       preserveSession: resource === 'analytics' })
   },

@@ -91,3 +91,31 @@ test('guest-site-content.css chỉ áp trong Site khách Admin Pro và không c�
   for (const line of preludes.flatMap(p => p.split(/,\n/))) assert.ok(line.trim().startsWith('html[data-admin-ui="pro"] #guest-site '), line)
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\(/)
 })
+
+test('Hộp Đăng ký khóa học: dùng số đã đăng, thay tại chỗ khi vừa đọc được số mới', async t => {
+  const container = { innerHTML: '', dataset: {} }
+  const body = { innerHTML: '' }
+  const { getElementById, querySelector } = document
+  document.body = { classList: { add() {}, remove() {} }, appendChild() {} }
+  document.getElementById = id => (id === 'modal-container' ? container : null)
+  document.querySelector = q => (q === '#modal-container .modal-body' ? body : null)
+  t.after(() => Object.assign(document, { getElementById, querySelector }))
+  const { showTrialRegistrationModal } = await import('../src/js/components/modal.js')
+  const calls = []
+  let phone = '0987654321'
+  t.mock.method(api, 'guestList', async (...args) => { calls.push(args); return { content: { ...clone(DEFAULT_CONTENT), phone } } })
+
+  for (const ui of ['classic', 'mochi']) {
+    saved.set('eduportal-ui', ui)
+    const old = data.currentContent().phone
+    showTrialRegistrationModal()
+    assert.equal(container.innerHTML.includes('class="m-reg"'), ui === 'mochi')
+    assert.ok(container.innerHTML.includes(`https://zalo.me/${old}"`))
+    body.innerHTML = container.innerHTML
+    await new Promise(r => setTimeout(r))
+    assert.ok(!body.innerHTML.includes(old) && body.innerHTML.includes(`https://zalo.me/${phone}"`), ui)
+    phone = '0911111111'
+  }
+  assert.equal(calls[0][0], 'site-content')
+  assert.doesNotMatch(readFileSync(new URL('../src/js/components/modal.js', import.meta.url), 'utf8'), /\b0\d{9}\b/)
+})
