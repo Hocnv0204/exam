@@ -174,7 +174,7 @@ export function renderIntroLatest(documents = [], exams = []) {
     <div class="m-intro-latest">
       <div class="m-intro-latest-head"><h3>${title}</h3><a href="#${route}">Xem tất cả ${icon('arrow-right')}</a></div>
       <ul>${items.slice(0, 4).map(item => `<li><a href="#${route}?id=${encodeURIComponent(item.id)}">
-        <span class="m-intro-subject" data-subject="${escapeHtml(item.subject)}">${escapeHtml(`${item.subject} ${item.grade}`)}</span>
+        <span class="m-intro-subject" data-subject="${escapeHtml(item.subject || '')}">${escapeHtml(item.track?.name || `${item.subject} ${item.grade}`)}</span>
         <span><strong>${escapeHtml(item.title)}</strong><small>${meta(item)}</small></span>${icon('chevron-right')}</a></li>`).join('')}</ul>
     </div>` : ''
   return group('Tài liệu mới', 'guest-library', documents, d => `${escapeHtml(kinds[d.kind] || 'PDF')} · PDF`)
@@ -302,7 +302,7 @@ const fetchLatest = (resource, params = {}) => api.guestList(resource, { page: 1
 // Đề mới nhất của từng môn và khối; không lấy được thì dùng danh sách mới nhất chung.
 export async function fetchNewestExams() {
   const catalog = await api.guestList('catalog', {}, { silent: true }).catch(() => null)
-  const groups = await Promise.all((catalog?.classes || []).map(c => fetchLatest('exams', { classId: c.id })))
+  const groups = await Promise.all([...catalog?.classes || [], ...(catalog?.tracks || []).filter(t => t.counts?.exams)].map(c => fetchLatest('exams', { classId: c.id })))
   const newest = groups.flatMap(items => items.slice(0, 1))
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   return newest.length ? newest : fetchLatest('exams')

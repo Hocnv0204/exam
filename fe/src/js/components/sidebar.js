@@ -133,7 +133,8 @@ const ADMIN_PRO_GROUPS = [
       { route: 'trial-management', label: 'Học thử', icon: 'fa-wand-magic-sparkles', routes: ['trial-management'] }
     ]
   },
-  { label: 'Cổng khách', items: guestLinks },
+  // Các mục con nằm trong thanh tab của trang Site khách; classic vẫn liệt kê đủ guestLinks.
+  { label: 'Site khách', items: [{ route: 'admin-guest-portal', label: 'Site khách', icon: 'fa-globe', routes: ['admin-guest-portal'] }] },
   {
     label: 'Tài chính & hệ thống',
     items: [
@@ -153,7 +154,7 @@ function renderAdminProLink(item, currentRoute) {
 }
 
 export function renderAdminProSidebar(currentRoute) {
-  currentRoute = adminNavRoute(currentRoute)
+  currentRoute = adminNavRoute(currentRoute).split('?')[0]
   const name = escapeText(state.user?.fullName || 'Quản trị hệ thống')
   return `
     <aside class="sidebar ap-sidebar" id="app-sidebar" aria-label="Điều hướng quản trị">

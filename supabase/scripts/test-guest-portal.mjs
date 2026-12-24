@@ -98,7 +98,7 @@ test('Chỉ ghi tải được cấp URL, lỗi thống kê không cản tải',
   assert.equal(hidden.calls.length,1)
   const f = fixture('guest',{guest_record_event:()=>{throw Error('offline')}})
   await f.request('',{action:'preview',id:actor})
-  assert.equal(f.calls.length,0)
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.splice(0))),[['guest_preview',{p_id:actor}]])
   assert.equal((await (await f.request('',body)).json()).data.url,pdf)
   assert.deepEqual(f.calls[1],['guest_record_event',{p_kind:'download',p_event_id:classId,p_document_id:actor}])
 })
@@ -114,15 +114,26 @@ test('Chỉ init thành công của khách ghi lượt theo phiên server, kể 
       events.push(args)
       return {error:{message:'offline'}}
     }
+    if (name === 'guest_exam_allowed') {
+      assert.deepEqual({...args},{p_homework:chapterId,p_student:classId})
+      checks++
+      return {data:open}
+    }
     return {data:true}
   }}
-  let handle, isGuest = false
+  let handle, isGuest = false, open = true, checks = 0
   runInNewContext(code,{...responses,...analytics,serve:fn=>{handle=fn},
     requireAuth:async()=>({user:{id:classId,role:'STUDENT',isGuest},serviceRoleClient:db})})
   const call = (action,sessionToken='ok') => handle(new Request('https://example.test/',{method:'POST',
     body:JSON.stringify({homeworkId:chapterId,sessionToken,action,sessionId:classId})}))
   assert.equal((await call('init')).status,200)
+  assert.equal(checks,0)
   isGuest = true
+  open = false
+  assert.equal((await call('init')).status,404)
+  assert.equal((await call('heartbeat')).status,200)
+  assert.equal(events.length,0)
+  open = true
   assert.equal((await call('heartbeat')).status,200)
   assert.equal((await call('init','denied')).status,400)
   assert.equal(events.length,0)
@@ -138,6 +149,9 @@ test('Only admins can mutate, access admin projections or list guest accounts', 
     assert.equal((await request('resource=documents&admin=true')).status,denied)
     assert.equal((await request('',{action:'save-document',id:actor})).status,denied)
     assert.equal((await request('',{action:'set-practice',id:actor,enabled:true})).status,denied)
+    for (const body of [{action:'update-documents',items:[{id:actor,live:false}]},{action:'check-titles',titles:['Đề']},
+      {action:'reorder',type:'track',ids:[actor]},{action:'set-visible',type:'track',id:actor,visible:true},
+      {action:'save-track',name:'HSA'},{action:'delete-track',id:actor}]) assert.equal((await request('',body)).status,denied,body.action)
     if (role!=='guest') assert.equal((await request('resource=results')).status,denied)
     assert.equal(calls.length,0)
   }
@@ -223,9 +237,9 @@ test('Two daily tabs get one achievement; repeated tickets and revoked questions
   assert.equal((await call(c)).status,404)
   assert.deepEqual(practices.sort(),[a.id,b.id].sort())
 })
-test('Only a verified R2 PDF reaches metadata insert; visibility comes from DB default',async()=>{
+test('Only a verified R2 PDF reaches metadata insert; visibility defaults to the DB unless chosen',async()=>{
   const {request,calls}=fixture('admin')
-  const body={action:'save-document',classId,chapterId,kind:'THEORY',title:'Hóa',url:pdf,sizeBytes:120,live:false}
+  const body={action:'save-document',classId,chapterId,kind:'THEORY',title:'Hóa',url:pdf,sizeBytes:120}
   for (const patch of [{url:'https://other.example/a.pdf'},{sizeBytes:10},{url:pdf.replace('12345','54321')}]) {
     assert.equal((await request('',{...body,...patch})).status,400)
   }
@@ -234,4 +248,79 @@ test('Only a verified R2 PDF reaches metadata insert; visibility comes from DB d
   assert.equal(calls[0][0],'guest_documents')
   assert.equal(calls[0][1].live,undefined)
   assert.equal(calls[0][1].url,pdf)
+  assert.equal((await request('',{...body,live:false})).status,200)
+  assert.equal(calls[1][1].live,false)
+})
+
+test('Danh mục khách và quản trị lấy đúng bản; bộ lọc quản trị không lọt sang khách',async()=>{
+  const pub=fixture(null), admin=fixture('admin')
+  await pub.request('resource=catalog')
+  await admin.request('resource=catalog&admin=true')
+  assert.deepEqual([pub,admin].map(f=>f.calls[0][1].p_admin),[false,true])
+  assert.equal((await pub.request('resource=exams&limit=50')).status,400)
+  assert.equal((await pub.request('resource=exams&sort=attention')).status,400)
+  await pub.request('resource=documents&unassigned=true&duplicate=true&practice=true')
+  assert.deepEqual(Object.keys(pub.calls.at(-1)[1].p_filter).sort(),['limit','page','q'])
+  await admin.request('resource=documents&admin=true&limit=50&unassigned=true&sort=title')
+  assert.deepEqual({...admin.calls.at(-1)[1].p_filter},{page:1,limit:50,sort:'title',unassigned:'true',q:''})
+  assert.equal((await admin.request('resource=exams&admin=true&practice=maybe')).status,400)
+})
+
+test('Cập nhật lô: một mục sai là từ chối cả lô, chỉ gửi khóa cho phép',async()=>{
+  const {request,calls}=fixture('admin',{guest_update_documents:()=>({data:{updated:1,previous:[]}})})
+  const send=items=>request('',{action:'update-documents',items})
+  const good={id:actor,lessonId:null,live:false}
+  for (const items of [undefined,[],[good,good],[good,{id:classId}],[{id:actor,kind:'EXAM'}],[{id:actor,live:'yes'}],
+    [{id:actor,chapterId:null}],[{id:actor,lessonId:'x'}],[{id:'x',live:true}],
+    Array.from({length:201},()=>({id:crypto.randomUUID(),live:true}))]) assert.equal((await send(items)).status,400)
+  assert.equal(calls.length,0)
+  assert.equal((await send([{...good,title:'bỏ',url:'bỏ'}])).status,200)
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][1].p_items)),[good])
+  const stale=fixture('admin',{guest_update_documents:()=>({error:{message:'STALE_DOCUMENTS'}})})
+  assert.equal((await stale.request('',{action:'update-documents',items:[good]})).status,409)
+})
+
+test('Mục lục: thứ tự cũ, tên trùng, còn nội dung trả 409; phần thi xóa qua đường riêng',async()=>{
+  const fail=message=>()=>({error:{message}})
+  const tree={classes:[{id:classId,chapters:[]}],tracks:[{id:actor,chapters:[{id:chapterId,name:'Toán',order:1,lessons:[]}]}]}
+  const {request,calls}=fixture('admin',{guest_catalog:()=>({data:tree}),guest_reorder:fail('STALE_ORDER'),
+    guest_save_track:()=>({error:{code:'23505'}}),guest_delete_track:fail('Protected system class'),guest_delete_section:fail('Section not empty')})
+  for (const body of [{action:'reorder',type:'chapter',parentId:classId,ids:[chapterId]},{action:'save-track',name:'hsa'},
+    {action:'delete-track',id:actor},{action:'delete-chapter',id:chapterId},
+    {action:'save-chapter',classId:actor,name:'TOÁN'}]) assert.equal((await request('',body)).status,409,body.action)
+  assert.ok(calls.some(([name])=>name==='guest_delete_section'))
+  const down=fixture('admin',{guest_catalog:()=>({data:tree}),guest_delete_track:fail('canceling statement due to lock timeout'),
+    guest_delete_section:fail('connection lost')})
+  for (const body of [{action:'delete-track',id:actor},{action:'delete-chapter',id:chapterId}])
+    assert.equal((await down.request('',body)).status,500,body.action)
+  assert.equal((await request('',{action:'save-chapter',classId:actor,name:'Tiếng Anh'})).status,200)
+  assert.deepEqual({...calls.at(-1)[1]},{title:'Tiếng Anh',class_id:actor,order_index:2})
+  for (const body of [{action:'reorder',type:'chapter',ids:[chapterId]},{action:'reorder',type:'khac',parentId:classId,ids:[actor]},
+    {action:'save-track',name:'x'.repeat(41)},{action:'set-visible',type:'track',id:actor,visible:1},
+    {action:'check-titles',titles:[]}]) assert.equal((await request('',body)).status,400,body.action)
+})
+
+test('homework-detail không trả câu hỏi của đề khách đang ẩn, trừ khi đang làm dở',async()=>{
+  const code=transformSync(readFileSync(new URL('../functions/homework-detail/index.ts',import.meta.url),'utf8')
+    .replace(/^import .*$/gm,''),{loader:'ts'}).code
+  let handle, allowed=false, isGuest=true
+  const touched=[]
+  const homework={id:chapterId,type:'EXAM',is_published:true,max_attempts:1,lessons:{is_trial:false,chapters:{class_id:classId}}}
+  const db={rpc:async name=>({data:name==='guest_exam_allowed'?allowed:null}),from(table){
+    touched.push(table)
+    const result=Promise.resolve({data:table==='homeworks'?homework:[],count:0,error:null})
+    const query=new Proxy({},{get:(_,key)=>key==='then'?result.then.bind(result):()=>query})
+    return query
+  }}
+  runInNewContext(code,{...responses,URL,console,serve:fn=>{handle=fn},createServiceRoleClient:()=>db,
+    requireAuth:async()=>({user:{id:actor,role:'STUDENT',isGuest,classIds:[classId]},serviceRoleClient:db})})
+  const read=()=>handle(new Request(`https://example.test/?homeworkId=${chapterId}`,{headers:{authorization:'Bearer x'}}))
+  assert.equal((await read()).status,403)
+  assert.ok(!touched.includes('questions'))
+  allowed=true
+  await read()
+  assert.ok(touched.includes('questions'))
+  touched.length=0; allowed=false; isGuest=false
+  await read()
+  assert.ok(touched.includes('questions'))
 })

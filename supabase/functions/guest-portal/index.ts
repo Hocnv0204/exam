@@ -2,7 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { handleCors, jsonResponse, errorResponse } from '../../shared/response-helper.ts'
 import { requireAuth, type AuthenticatedUser } from '../../shared/auth-middleware.ts'
 import { createServiceRoleClient } from '../../shared/supabase-client.ts'
-import { pageFilters, pdfKey, uuid } from './logic.ts'
+import { documentPatches, orderedIds, pageFilters, pdfKey, titleList, uuid } from './logic.ts'
 import { createStudentSchema } from '../../shared/validators.ts'
 import { practice } from './practice.ts'
 import { visitRateKey, recordGuestEvent } from '../../shared/guest-analytics.ts'
@@ -13,19 +13,14 @@ const forbidden = () => errorResponse('Không có quyền truy cập.', 403)
 const failed = () => errorResponse('Không thể xử lý yêu cầu. Vui lòng thử lại.', 500)
 const text = (v: unknown) => typeof v === 'string' && v.trim().length <= 120 ? v.trim() : ''
 
-async function catalog(db: ReturnType<typeof createServiceRoleClient>) {
-  const { data, error } = await db.from('classes')
-    .select('id,grade_block,chapters(id,title,order_index,lessons(id,title,order_index))')
-    .eq('is_guest_catalog', true).order('grade_block', { ascending: false })
+const conflict = (message: string) => errorResponse(message, 409)
+// Chỉ báo "còn nội dung" khi DB thật sự chặn vì lý do đó; sự cố khác trả 500 để người dùng thử lại.
+const notEmpty = (error: any) => error?.code === '23503' || /Protected system class|not empty/.test(error?.message || '')
+
+async function catalog(db: ReturnType<typeof createServiceRoleClient>, admin: boolean) {
+  const { data, error } = await db.rpc('guest_catalog', { p_admin: admin })
   if (error) throw error
-  const order = (a: any, b: any) => a.order_index - b.order_index || a.id.localeCompare(b.id)
-  return data.map((c: any) => ({
-    id: c.id, grade: Number(c.grade_block.slice(0, 2)), subject: c.grade_block.slice(3),
-    chapters: c.chapters.sort(order).map((ch: any) => ({
-      id: ch.id, name: ch.title, order: ch.order_index,
-      lessons: ch.lessons.sort(order).map((l: any) => ({ id: l.id, name: l.title, order: l.order_index })),
-    })),
-  }))
+  return data as any
 }
 
 serve(async req => {
@@ -51,22 +46,20 @@ serve(async req => {
         const { data, error } = await db.rpc('guest_analytics', { p_period: period })
         return error ? failed() : jsonResponse(data, 200, { 'Cache-Control': 'no-store' })
       }
-      if (resource === 'catalog') return jsonResponse({ classes: await catalog(db) })
+      if (resource === 'catalog') return jsonResponse(await catalog(db, admin))
       if (resource === 'learning') {
         if (!user?.isGuest) return forbidden()
         const filter = pageFilters(params)
         if (!filter) return invalid()
         const start = (Number(filter.page)-1)*Number(filter.limit)
         const docs = params.get('kindOfData') === 'documents'
-        const query = docs
-          ? db.from('guest_learning_items').select('document_id,favorite,page,viewed_at,guest_documents!inner(title,live)')
-            .eq('guest_documents.live',true).order('viewed_at',{ ascending:false,nullsFirst:false }).order('document_id')
-          : db.from('guest_practice_results').select('summary').order('created_at',{ ascending:false }).order('id')
-        const { data,error } = await query.eq('actor',user.id).range(start,start+Number(filter.limit))
+        // Lấy dư một mục để biết còn trang sau hay không.
+        const { data,error } = docs
+          ? await db.rpc('guest_reading_list',{ p_actor:user.id,p_start:start,p_limit:Number(filter.limit)+1 })
+          : await db.from('guest_practice_results').select('summary').order('created_at',{ ascending:false }).order('id')
+            .eq('actor',user.id).range(start,start+Number(filter.limit))
         if (error) return failed()
-        const items = data.slice(0,Number(filter.limit)).map((r:any) => docs
-          ? {id:r.document_id,title:r.guest_documents.title,favorite:r.favorite,page:r.page,viewed:r.viewed_at}
-          : r.summary)
+        const items = data.slice(0,Number(filter.limit)).map((r:any) => docs ? r : r.summary)
         if (!docs && !start) {
           const days = await db.rpc('guest_daily_days',{p_actor:user.id})
           if (days.error) return failed()
@@ -76,7 +69,7 @@ serve(async req => {
       }
       if (!['documents','exams','results','accounts'].includes(resource)) return invalid()
       if (resource === 'accounts' && !admin || resource === 'results' && !admin && !user?.isGuest) return forbidden()
-      const filter = pageFilters(params)
+      const filter = pageFilters(params, admin)
       if (!filter) return invalid()
       const { data, error } = await db.rpc('guest_page', {
         p_resource: resource, p_actor: user?.isGuest ? user.id : null, p_admin: admin, p_filter: filter,
@@ -102,16 +95,17 @@ serve(async req => {
       return data ? jsonResponse({ recorded: true }) : errorResponse('Quá nhiều yêu cầu. Hãy thử lại sau một phút.', 429)
     }
     if (action === 'preview' && id) {
-      const {data,error} = await db.from('guest_documents').select('url').eq('id',id).eq('live',true).maybeSingle()
+      const { data, error } = await db.rpc('guest_preview', { p_id: id })
       if (error) return failed()
-      return data ? jsonResponse(data) : missing()
+      return data ? jsonResponse({ url: data }) : missing()
     }
     if (action === 'save-learning') {
       if (!user?.isGuest) return forbidden()
       if (!uuid(b.documentId) || (b.favorite !== undefined && typeof b.favorite !== 'boolean') ||
         (b.page !== undefined && (!Number.isInteger(b.page) || b.page<1 || b.page>100000)) ||
         (b.favorite === undefined && !b.viewed && !b.page)) return invalid()
-      const { data:doc } = await db.from('guest_documents').select('id').eq('id',b.documentId).eq('live',true).maybeSingle()
+      const { data:doc, error:docError } = await db.rpc('guest_preview',{ p_id:b.documentId })
+      if (docError) return failed()
       if (!doc) return missing()
       const {error} = await db.from('guest_learning_items').upsert({
         actor:user.id,document_id:b.documentId,
@@ -159,6 +153,45 @@ serve(async req => {
       })
       return error ? invalid() : jsonResponse({ id: data })
     }
+    if (action === 'update-documents') {
+      const items = documentPatches(b.items)
+      if (!items) return invalid()
+      const { data, error } = await db.rpc('guest_update_documents', { p_items: items })
+      if (!error) return jsonResponse(data)
+      return /STALE_DOCUMENTS|Invalid document branch/.test(error.message || '')
+        ? conflict('Một số tài liệu vừa được chuyển hoặc bài học không còn đúng chương. Chưa có thay đổi nào được lưu.') : failed()
+    }
+    if (action === 'check-titles') {
+      const titles = titleList(b.titles)
+      if (!titles) return invalid()
+      const { data, error } = await db.rpc('guest_title_matches', { p_titles: titles })
+      return error ? failed() : jsonResponse({ matches: data })
+    }
+    if (action === 'reorder') {
+      const ids = orderedIds(b.ids)
+      if (!ids || !['track', 'chapter', 'lesson'].includes(b.type) || (b.type !== 'track' && !uuid(b.parentId))) return invalid()
+      const { error } = await db.rpc('guest_reorder', { p_type: b.type, p_parent: b.type === 'track' ? null : b.parentId, p_ids: ids })
+      if (!error) return jsonResponse({ saved: true })
+      return /STALE_ORDER|INVALID_PARENT/.test(error.message || '')
+        ? conflict('Mục lục vừa thay đổi ở nơi khác. Hãy tải lại rồi sắp xếp tiếp.') : failed()
+    }
+    if (action === 'set-visible' && id && typeof b.visible === 'boolean' && ['track', 'chapter'].includes(b.type)) {
+      const { data, error } = await db.rpc('guest_set_visible', { p_type: b.type, p_id: id, p_visible: b.visible })
+      return error ? failed() : data ? jsonResponse({ saved: true }) : missing()
+    }
+    if (action === 'save-track') {
+      const name = text(b.name)
+      if (!name || name.length > 40 || (b.fullName !== undefined && typeof b.fullName !== 'string')
+        || (b.fullName || '').trim().length > 120) return invalid()
+      const { data, error } = await db.rpc('guest_save_track', { p_id: id ?? null, p_name: name, p_full_name: (b.fullName || '').trim() })
+      if (error) return error.code === '23505' ? conflict('Tên kì thi đã tồn tại.') : failed()
+      return data ? jsonResponse({ id: data }) : missing()
+    }
+    if (action === 'delete-track' && id) {
+      const { data, error } = await db.rpc('guest_delete_track', { p_id: id })
+      if (error) return !notEmpty(error) ? failed() : conflict('Kì thi còn phần thi. Hãy xóa các phần thi trước.')
+      return data ? jsonResponse({ id }) : missing()
+    }
     const outcome = ({ data, error }: any) => error
       ? errorResponse('Không thể lưu hoặc xóa. Kiểm tra mục trùng và nội dung liên quan.', 409)
       : data ? jsonResponse(data) : missing()
@@ -169,6 +202,7 @@ serve(async req => {
       if (!chapter || chapter.class_id !== b.classId) return invalid()
       const fields: Record<string, unknown> = {
         title: text(b.title), chapter_id: b.chapterId, lesson_id: b.lessonId || null, kind: b.kind,
+        ...(typeof b.live === 'boolean' && { live: b.live }),
       }
       if (!id || b.url) {
         if (!pdfKey(b.url, Deno.env.get('R2_PUBLIC_URL') || '') || !Number.isSafeInteger(b.sizeBytes) || b.sizeBytes < 1) return invalid()
@@ -196,13 +230,19 @@ serve(async req => {
       return outcome(await db.from('homeworks').update(change).eq('id', id).eq('lesson_id', hw.lesson_id).select('id').maybeSingle())
     }
     if (!['save-chapter','save-lesson','delete-chapter','delete-lesson'].includes(action)) return invalid()
-    const classes = await catalog(db)
+    const tree = await catalog(db, true)
+    const classes: any[] = [...tree.classes, ...tree.tracks]
     const lesson = action.endsWith('lesson')
     const table = db.from(lesson ? 'lessons' : 'chapters')
     const all = classes.flatMap(c => c.chapters)
     if (action.startsWith('delete')) {
-      const existing = (lesson ? all.flatMap(ch => ch.lessons) : all).find(row => row.id === id)
+      const existing = (lesson ? all.flatMap((ch: any) => ch.lessons) : all).find((row: any) => row.id === id)
       if (!existing) return missing()
+      if (!lesson && tree.tracks.some((t: any) => t.chapters.some((ch: any) => ch.id === id))) {
+        const { data, error } = await db.rpc('guest_delete_section', { p_id: id })
+        if (error) return !notEmpty(error) ? failed() : conflict('Phần thi còn tài liệu hoặc đề, kể cả bản nháp. Hãy chuyển hoặc xóa trước.')
+        return data ? jsonResponse({ id }) : missing()
+      }
       return outcome(await table.delete().eq('id', id).select('id').maybeSingle())
     }
     const cls = classes.find(c => c.id === b.classId)

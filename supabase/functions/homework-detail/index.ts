@@ -93,6 +93,13 @@ serve(async (req: Request) => {
       if (!user.classIds || !user.classIds.includes(homeworkClassId)) {
         return errorResponse('Forbidden: You do not have access to this class homework', 403)
       }
+      // Đề khách thuộc kì thi hoặc chương đã ẩn: không trả câu hỏi, trừ khi khách đang làm dở.
+      if (user.isGuest) {
+        const { data: allowed, error: guestError } = await serviceRoleClient
+          .rpc('guest_exam_allowed', { p_homework: homeworkId, p_student: user.id })
+        if (guestError) return errorResponse('Failed to load homework', 500)
+        if (!allowed) return errorResponse('Homework is not published', 403)
+      }
     }
 
     // 2b. Bài giao riêng: chỉ học sinh trong danh sách mới được xem/làm

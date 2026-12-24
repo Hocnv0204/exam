@@ -42,6 +42,12 @@ serve(async (req: Request) => {
     if (!homeworkId || typeof sessionToken !== 'string' || !sessionToken || sessionToken.length > 255)
       return errorResponse('homeworkId and sessionToken are required', 400)
     if (action === 'init') {
+      // Kì thi hoặc chương đã ẩn: chặn lượt mới của khách, lượt đang làm vẫn vào lại được.
+      if (user.isGuest) {
+        const { data: allowed, error: guestError } = await db.rpc('guest_exam_allowed', { p_homework: homeworkId, p_student: user.id })
+        if (guestError) return errorResponse('Failed to start exam session', 500)
+        if (!allowed) return errorResponse('Published exam not found', 404)
+      }
       const { data, error } = await db.rpc('init_exam_attempt', {
         p_homework_id: homeworkId, p_student_id: user.id, p_token: sessionToken
       })

@@ -58,10 +58,10 @@ async function guestDestination(classSelect, typeId, chapterSelect, lessonSelect
   type.dispatchEvent(new Event('change'))
   classSelect.replaceChildren(new Option('Đang tải cổng khách…', ''))
   try {
-    const { classes } = await api.guestList('catalog', { admin: true })
+    const catalog = await api.guestList('catalog', { admin: true })
     if (!classSelect.isConnected || hash !== window.location.hash) return
-    const { bindGuestExamDestination } = await import('../utils/guest-exam-destination.js')
-    bindGuestExamDestination(classes, params, classSelect, chapterSelect, lessonSelect)
+    const { bindGuestExamDestination, guestPlaces } = await import('../utils/guest-exam-destination.js')
+    bindGuestExamDestination(guestPlaces(catalog), params, classSelect, chapterSelect, lessonSelect)
   } catch (err) {
     showToast(err.message, 'error')
   }

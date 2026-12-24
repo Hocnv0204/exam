@@ -1,0 +1,327 @@
+/* Màn Tài liệu của Site khách (quản trị). */
+html[data-admin-ui="pro"] #guest-site .gsd-panel {
+  min-width: 0;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius-lg);
+  background: var(--ap-surface);
+  box-shadow: var(--ap-shadow);
+  overflow: clip;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 16px 0;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-search {
+  display: flex;
+  flex: 1 1 260px;
+  gap: 8px;
+  min-width: 0;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-search .gs-search {
+  flex: 1 1 auto;
+  background: var(--ap-surface2);
+}
+html[data-admin-ui="pro"] #guest-site .gsd-filter-btn {
+  display: none;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-filter-btn b:empty {
+  display: none;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-filter-btn b {
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ap-accent);
+  color: var(--ap-accent-ink);
+  font-size: 12.5px;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-selects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-selects .gs-select {
+  max-width: 240px;
+  background: var(--ap-surface2);
+}
+html[data-admin-ui="pro"] #guest-site .gsd-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 16px 0;
+  padding: 10px 14px;
+  border-radius: var(--ap-radius);
+  background: var(--ap-warn-soft);
+  color: var(--ap-warn);
+  font-size: 14px;
+  font-weight: 800;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-notice > span {
+  flex: 1 1 200px;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-notice .gs-btn {
+  border-color: var(--ap-warn);
+  color: var(--ap-warn);
+}
+html[data-admin-ui="pro"] #guest-site .gsd-notice .gs-btn[aria-pressed="true"] {
+  background: var(--ap-warn);
+  color: var(--ap-surface);
+}
+html[data-admin-ui="pro"] #guest-site .gsd-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  padding: 8px 16px;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-bar p {
+  margin: 0;
+  color: var(--ap-muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-all input,
+html[data-admin-ui="pro"] #guest-site .gsd-check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ap-accent);
+  cursor: pointer;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-bulk {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--ap-accent);
+  color: var(--ap-accent-ink);
+}
+html[data-admin-ui="pro"] #guest-site .gsd-bulk strong {
+  flex: 1 1 180px;
+  font-size: 15px;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-bulk .gs-btn {
+  background: transparent;
+  border-color: currentColor;
+  color: var(--ap-accent-ink);
+}
+html[data-admin-ui="pro"] #guest-site .gsd-bulk .gs-btn:hover:not(:disabled),
+html[data-admin-ui="pro"] #guest-site .gsd-bulk .gs-btn:focus-visible {
+  background: var(--ap-accent-ink);
+  color: var(--ap-accent);
+}
+html[data-admin-ui="pro"] #guest-site .gsd-bulk .gs-btn:focus-visible {
+  outline-color: var(--ap-accent-ink);
+}
+html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table-wrap,
+html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-state-card,
+html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-pager {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table {
+  font-size: 14px;
+  font-weight: 700;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-panel [aria-busy="true"] {
+  opacity: 0.55;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-name,
+html[data-admin-ui="pro"] #guest-site .gsd-position {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-name strong {
+  font-weight: 800;
+  line-height: 1.4;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-name small,
+html[data-admin-ui="pro"] #guest-site .gsd-where,
+html[data-admin-ui="pro"] #guest-site .gsd-muted {
+  color: var(--ap-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-assign {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 2px dashed var(--ap-warn);
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface);
+  color: var(--ap-warn);
+  font: 800 14px var(--ap-font);
+  cursor: pointer;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-assign:hover {
+  background: var(--ap-warn-soft);
+}
+html[data-admin-ui="pro"] #guest-site .gsd-fields {
+  display: grid;
+  gap: 12px;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-fields .gs-select,
+html[data-admin-ui="pro"] #guest-site .gs-dialog .gs-field .gs-select,
+html[data-admin-ui="pro"] #guest-site .gs-dialog .gs-field .gs-input {
+  width: 100%;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-menu {
+  position: fixed;
+  z-index: 1100;
+  display: grid;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface);
+  box-shadow: var(--ap-shadow-raised);
+}
+html[data-admin-ui="pro"] #guest-site .gsd-menu > * {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--ap-radius-sm);
+  background: transparent;
+  color: var(--ap-ink);
+  font: 700 14px var(--ap-font);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+html[data-admin-ui="pro"] #guest-site .gsd-menu > *:hover,
+html[data-admin-ui="pro"] #guest-site .gsd-menu > *:focus-visible {
+  background: var(--ap-surface2);
+}
+html[data-admin-ui="pro"] #guest-site .gsd-menu i {
+  width: 18px;
+  color: var(--ap-muted);
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  html[data-admin-ui="pro"] #guest-site .gsd-tools {
+    padding: 12px 12px 0;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-search {
+    flex-basis: 100%;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-filter-btn {
+    display: inline-flex;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-selects {
+    display: none;
+    width: 100%;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-tools.is-open .gsd-selects {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-selects .gs-select {
+    width: 100%;
+    max-width: none;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-notice {
+    margin: 12px 12px 0;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table tr {
+    grid-template-columns: 44px auto minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 0 8px;
+    padding: 8px;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table tbody tr.is-selected {
+    background: var(--ap-accent-soft);
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table tbody tr td {
+    justify-content: flex-start;
+    background: transparent;
+    text-align: left !important;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table td::before {
+    content: none !important;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table td:nth-child(1) {
+    grid-area: 1 / 1;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table td:nth-child(2) {
+    grid-area: 1 / 2 / auto / 4;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table td:nth-child(3) {
+    grid-area: 2 / 2 / auto / 5;
+    padding-top: 4px;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table td:nth-child(4) {
+    grid-area: 3 / 2;
+    color: var(--ap-muted);
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table td:nth-child(5) {
+    grid-area: 3 / 3;
+    gap: 4px;
+    color: var(--ap-muted);
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table td:nth-child(5)::after {
+    content: "lượt tải";
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table td:nth-child(6) {
+    grid-area: 3 / 4;
+    justify-content: flex-end;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-panel .gs-table td:nth-child(7) {
+    grid-area: 1 / 4;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-bulk {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 1050;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-bulk strong {
+    flex: 1 1 100%;
+    padding-right: 52px;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-bulk .gs-btn {
+    flex: 1 1 auto;
+    padding: 8px 10px;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-bulk .gs-btn--icon {
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    border-color: transparent;
+  }
+  html[data-admin-ui="pro"] #guest-site .gsd-panel:has(.gsd-bulk) {
+    margin-bottom: 120px;
+  }
+}

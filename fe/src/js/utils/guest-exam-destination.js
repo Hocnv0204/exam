@@ -1,8 +1,14 @@
+// Kì thi riêng có cùng cấu trúc với lớp: phần thi là chương, chủ đề là bài học.
+export const guestPlaces = ({ classes, tracks }) => [
+  ...classes.map(c => ({ ...c, label: `${c.subject} ${c.grade}` })),
+  ...(tracks || []).map(t => ({ ...t, label: t.name }))
+]
+
 // Guest classes include their entire chapter/lesson tree. Never use the student class cache.
 export function bindGuestExamDestination(classes, params, classEl, chapterEl, lessonEl, locked = false) {
   const id = params.get('guestClassId')
   if (!classes.some(c => c.id === id)) throw new Error('Không tìm thấy lớp khách')
-  classEl.replaceChildren(...classes.map(c => new Option(`Cổng khách · ${c.subject} ${c.grade}`, c.id)))
+  classEl.replaceChildren(...classes.map(c => new Option(`Cổng khách · ${c.label}`, c.id)))
   classEl.value = id
   classEl.disabled = locked
   function fill(el, rows, label, selected) {
@@ -18,7 +24,7 @@ export function bindGuestExamDestination(classes, params, classEl, chapterEl, le
     lessonEl.dispatchEvent(new Event('change'))
   }
   function chapters(chapterId, lessonId) {
-    classEl.dataset.guestReturn = `#admin-guest-portal?tab=exams&grade=${course().grade}`
+    classEl.dataset.guestReturn = `#admin-guest-portal?tab=exams&${course().grade ? `grade=${course().grade}&` : ''}classId=${course().id}`
     fill(chapterEl, course().chapters, 'chương', chapterId)
     lessons(lessonId)
   }

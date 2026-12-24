@@ -3228,14 +3228,14 @@ export function bindCreateHwEvents() {
     // If state.classes is empty, load it fresh
     if (guestClassId) {
       try {
-        const { classes } = await api.guestList('catalog', { admin: true })
-        const { bindGuestExamDestination } = await import('../utils/guest-exam-destination.js')
+        const catalog = await api.guestList('catalog', { admin: true })
+        const { bindGuestExamDestination, guestPlaces } = await import('../utils/guest-exam-destination.js')
         if (!classSelect.isConnected) return
         if (hw) {
           guestParams.set('chapterId', hw.chapterId || hw.chapter_id || '')
           guestParams.set('lessonId', hw.lessonId || hw.lesson_id || '')
         }
-        bindGuestExamDestination(classes, guestParams, classSelect, chapterSelect, lessonSelect, isEdit)
+        bindGuestExamDestination(guestPlaces(catalog), guestParams, classSelect, chapterSelect, lessonSelect, isEdit)
       } catch (error) {
         showToast(error.message, 'error')
       }

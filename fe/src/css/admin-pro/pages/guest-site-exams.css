@@ -1,0 +1,375 @@
+/* Màn Phòng thi của Site khách (quản trị). */
+html[data-admin-ui="pro"] #guest-site .gse-create {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-create-card {
+  width: 100%;
+  min-width: 0;
+  min-height: 76px;
+  padding: 14px 18px;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius-lg);
+  background: var(--ap-surface);
+  color: var(--ap-ink);
+  box-shadow: var(--ap-shadow);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  text-decoration: none;
+  font-family: var(--ap-font);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-create-card:hover {
+  border-color: var(--ap-accent);
+  background: var(--ap-surface2);
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-create-icon {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--ap-radius);
+  background: var(--ap-accent-soft);
+  color: var(--ap-accent);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-create-copy {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-create-copy b {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-create-copy span {
+  color: var(--ap-muted);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-create-arrow {
+  flex: 0 0 auto;
+  color: var(--ap-muted);
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-panel {
+  min-width: 0;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius-lg);
+  background: var(--ap-surface);
+  box-shadow: var(--ap-shadow);
+  overflow: clip;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 10px 16px;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-bar p {
+  margin: 0;
+  color: var(--ap-muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-panel .gs-table-wrap,
+html[data-admin-ui="pro"] #guest-site .gse-panel .gs-state-card,
+html[data-admin-ui="pro"] #guest-site .gse-panel .gs-pager {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-panel .gs-table {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-panel [aria-busy="true"] {
+  opacity: 0.55;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-title {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-title strong {
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-stack {
+  display: grid;
+  gap: 2px;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-stack small {
+  color: var(--ap-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Màn trống kì thi chưa có đề */
+html[data-admin-ui="pro"] #guest-site .gse-track-empty {
+  padding: clamp(24px, 4vw, 38px) 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-track-empty h3 {
+  margin: 0;
+  font-family: var(--ap-font-heading);
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--ap-ink);
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-track-empty p {
+  margin: 0;
+  max-width: 480px;
+  color: var(--ap-muted);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-parts-grid {
+  width: 100%;
+  max-width: 740px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 14px;
+  margin-top: 8px;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-part-card {
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius-lg);
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  text-align: left;
+  background: var(--ap-surface);
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-part-card b {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--ap-ink);
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-part-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Hộp thoại chia sẻ & sao chép */
+html[data-admin-ui="pro"] #guest-site .gse-share-title {
+  color: var(--ap-ink);
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-share-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--ap-radius);
+  background: var(--ap-warn-soft);
+  color: var(--ap-warn);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-qr-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 14px;
+  border: 2px solid var(--ap-line);
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface2);
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-qr {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--ap-radius-sm);
+  border: 2px solid var(--ap-line);
+  background: var(--ap-surface);
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-qr-status {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ap-muted);
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-qr-status:empty {
+  display: none;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-share-url {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-share-url .gs-field {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-copy-dialog {
+  width: min(640px, calc(100vw - 24px));
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-copy-section {
+  display: grid;
+  gap: 10px;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-copy-section h3 {
+  margin: 0;
+  font-family: var(--ap-font-heading);
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ap-ink);
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-source-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-source-filters .gs-select {
+  width: 100%;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-source-box {
+  display: grid;
+  gap: 8px;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-source-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ap-muted);
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-source-pager-btns {
+  display: flex;
+  gap: 6px;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-source-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--ap-danger);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-inline-lesson {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 2px dashed var(--ap-warn);
+  border-radius: var(--ap-radius);
+  background: var(--ap-warn-soft);
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-inline-lesson p {
+  margin: 0;
+  color: var(--ap-warn);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-inline-lesson-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-inline-lesson-row .gs-input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-inline-error {
+  color: var(--ap-danger);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-inline-error:empty {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  html[data-admin-ui="pro"] #guest-site .gse-bar {
+    padding: 8px 12px;
+  }
+
+  html[data-admin-ui="pro"] #guest-site .gse-panel .gs-table td:first-child {
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left !important;
+  }
+
+  html[data-admin-ui="pro"] #guest-site .gse-panel .gs-table td:first-child::before {
+    content: none !important;
+  }
+
+  html[data-admin-ui="pro"] #guest-site .gse-stack {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 10px;
+    align-items: baseline;
+  }
+}

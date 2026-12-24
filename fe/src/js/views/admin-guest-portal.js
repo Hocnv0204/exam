@@ -4,6 +4,7 @@ import { state } from '../state.js'
 import { api } from '../api.js'
 import { isAdminProUI } from '../ui-flag.js'
 import { escapeHtml as esc, normalizeSearchText as fold } from '../utils/curriculum-search.js'
+import { renderGuestSiteView, bindGuestSiteEvents } from './admin-guest/index.js'
 
 if (typeof document !== 'undefined' && document.head) import('../../css/admin-pro/pages/guest-portal.css')
 
@@ -30,17 +31,22 @@ const field = (name, label, value = '', attrs = '') =>
   `<label>${label}<input required name="${name}" value="${esc(value)}" ${attrs}></label>`
 const examLink = (classId, id) => `#create-homework?guestClassId=${encodeURIComponent(classId)}${id ? `&amp;homeworkId=${encodeURIComponent(id)}` : ''}`
 
-export function renderAdminGuestPortalView() {
-  if (state.user?.role !== 'ADMIN') return '<p>Không có quyền truy cập.</p>'
-  return `<div class="app-layout ${isAdminProUI() ? 'admin-dark' : ''}" data-role="ADMIN" data-route="admin-guest-portal">
-    ${renderSidebar('admin-guest-portal')}
-    <div class="main-content">${renderNavbar('Quản trị / Cổng học tập cho khách')}
-      <div class="content-body"><div id="admin-guest-portal">
+export function renderClassicGuestPortalBody() {
+  return `<div id="admin-guest-portal">
         <section><header></header><div class="gp-filters"></div>
           <div class="gp-notice" role="status"></div><div class="gp-list" aria-live="polite">Đang tải…</div>
         </section>
         <dialog aria-labelledby="gp-modal-title"></dialog>
-      </div></div>
+      </div>`
+}
+
+export function renderAdminGuestPortalView() {
+  if (isAdminProUI()) return renderGuestSiteView()
+  if (state.user?.role !== 'ADMIN') return '<p>Không có quyền truy cập.</p>'
+  return `<div class="app-layout ${isAdminProUI() ? 'admin-dark' : ''}" data-role="ADMIN" data-route="admin-guest-portal">
+    ${renderSidebar('admin-guest-portal')}
+    <div class="main-content">${renderNavbar('Quản trị / Cổng học tập cho khách')}
+      <div class="content-body">${renderClassicGuestPortalBody()}</div>
     </div></div>`
 }
 
@@ -94,11 +100,11 @@ function itemRow(tab, item, course, index) {
   </article>`
 }
 
-export function bindAdminGuestPortalEvents() {
+export function bindClassicGuestPortalEvents({ skipSidebar = false } = {}) {
   const root = document.getElementById('admin-guest-portal')
   if (!root || state.user?.role !== 'ADMIN' || root.dataset.bound) return
   root.dataset.bound = 'true'
-  bindSidebarEvents()
+  if (!skipSidebar) bindSidebarEvents()
   const $ = selector => root.querySelector(selector)
   const filters = $('.gp-filters')
   const list = $('.gp-list')
@@ -414,6 +420,11 @@ export function bindAdminGuestPortalEvents() {
     } else if (['copy', 'add', 'edit'].includes(action)) editContent(item)
   }
   load()
+}
+
+export function bindAdminGuestPortalEvents() {
+  if (isAdminProUI()) return bindGuestSiteEvents()
+  return bindClassicGuestPortalEvents()
 }
 
 function bindDestination(form, classes, initial, exam) {

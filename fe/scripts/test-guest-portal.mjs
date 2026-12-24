@@ -153,7 +153,7 @@ test('Đổi lớp khi đang tải: bỏ kết quả cũ kể cả khi API khôn
   assert.match(list.innerHTML, /Lớp 11/)
 })
 
-test('HSA và TSA mỗi kỳ thi có một mục ngang cấp với môn, đổi môn giữ kỳ thi', async t => {
+test('Kì thi riêng ngang cấp với môn, không phụ thuộc lớp, chỉ hiện khi có nội dung', async t => {
   const original = { hash: location.hash, user: state.user }
   t.after(() => {
     location.hash = original.hash
@@ -171,61 +171,71 @@ test('HSA và TSA mỗi kỳ thi có một mục ngang cấp với môn, đổi 
     querySelector: selector => ({ '[data-list]': list, '[data-tools]': tools, '[data-subjects]': subjects })[selector]
   }
   t.mock.method(document, 'querySelector', () => root)
-  const tracks = id => [
-    { id: `${id}-hsa`, name: 'HSA (Đánh giá năng lực)', lessons: [] },
-    { id: `${id}-tsa`, name: 'TSA (Đánh giá tư duy)', lessons: [] }
-  ]
   const classes = [
-    { id: 'toan', subject: 'Toán', grade: 12, chapters: [
-      { id: 'ham-so', name: 'Hàm số', lessons: [{ id: 'cuc-tri', name: 'Cực trị <b>' }] }, ...tracks('toan')
-    ] },
-    { id: 'hoa', subject: 'Hóa', grade: 12, chapters: tracks('hoa') },
+    { id: 'toan', subject: 'Toán', grade: 12, chapters: [{ id: 'ham-so', name: 'Hàm số', lessons: [{ id: 'cuc-tri', name: 'Cực trị <b>' }] }] },
+    { id: 'hoa', subject: 'Hóa', grade: 12, chapters: [] },
     { id: 'toan11', subject: 'Toán', grade: 11, chapters: [] }
   ]
-  let query
+  const part = (id, name, documents, exams, lessons = [{ id: `${id}-thu`, name: 'Đề thi thử' }]) => ({ id, name, lessons, counts: { documents, exams } })
+  const tracks = [
+    { id: 'hsa', code: 'HSA', name: 'HSA', counts: { documents: 6, exams: 0 }, chapters: [
+      part('hsa-toan', 'Toán <i>', 3, 0), part('hsa-hoa', 'Khoa học', 3, 0, [{ id: 'h1', name: 'Vô cơ' }, { id: 'h2', name: 'Hữu cơ' }]), part('hsa-anh', 'Tiếng Anh', 0, 0)] },
+    { id: 'vact', code: 'VACT', name: 'V-ACT', counts: { documents: 0, exams: 2 }, chapters: [part('vact-toan', 'Toán học', 0, 2)] }
+  ]
+  let query, items = []
   t.mock.method(api, 'guestList', async (resource, params) => {
-    if (resource === 'catalog') return { classes }
-    if (resource === 'documents') query = params
-    return { items: [], total: 0 }
+    if (resource === 'catalog') return { classes, tracks }
+    query = params
+    return { items, total: items.length, page: 1, limit: 5 }
   })
   const click = dataset => listeners.click({ target: { closest: () => ({ dataset }) } })
   const values = attr => [...subjects.innerHTML.matchAll(new RegExp(`data-${attr}="([^"]*)"`, 'g'))].map(m => m[1])
-
-  await bindGuestPortalEvents()
-  assert.deepEqual(values('track'), ['HSA', 'TSA'])
-  await click({ class: 'toan' })
   const options = key => [...(tools.innerHTML.match(new RegExp(`data-filter="${key}"[\\s\\S]*?</select>`))?.[0] || '')
     .matchAll(/<option value="([^"]*)"/g)].map(m => m[1])
   const choose = (filter, value) => listeners.change({ target: { dataset: { filter }, value } })
+
+  await bindGuestPortalEvents()
+  assert.deepEqual(values('track'), ['HSA'])
+  await click({ class: 'toan' })
   assert.deepEqual(options('chapterId'), ['', 'ham-so'])
   assert.deepEqual(options('lessonId'), [])
   choose('chapterId', 'ham-so')
   assert.deepEqual(options('lessonId'), ['', 'cuc-tri'])
   assert.match(tools.innerHTML, /Cực trị &lt;b&gt;/)
   choose('lessonId', 'cuc-tri')
-  assert.deepEqual([query.classId, query.chapterId, query.lessonId], ['toan', 'ham-so', 'cuc-tri'])
+  assert.deepEqual([query.grade, query.classId, query.chapterId, query.lessonId], [12, 'toan', 'ham-so', 'cuc-tri'])
   assert.match(tools.innerHTML, /value="cuc-tri" selected/)
   choose('chapterId', '')
   assert.deepEqual([query.classId, query.chapterId, query.lessonId], ['toan', undefined, undefined])
 
-  await click({ track: 'TSA' })
-  assert.deepEqual([query.classId, query.chapterId], ['toan', 'toan-tsa'])
-  assert.deepEqual(values('branch'), ['toan', 'hoa'])
-  assert.deepEqual(options('chapterId'), [])
-  assert.match(subjects.innerHTML, /data-track="TSA"[^>]*aria-pressed="true"/)
-  assert.doesNotMatch(subjects.innerHTML, /data-(class=|track="HSA")[^>]*aria-pressed="true"/)
-
-  await click({ branch: 'hoa' })
-  assert.deepEqual([query.classId, query.chapterId], ['hoa', 'hoa-tsa'])
   await click({ track: 'HSA' })
-  assert.deepEqual([query.classId, query.chapterId], ['hoa', 'hoa-hsa'])
+  assert.deepEqual([query.grade, query.classId, query.chapterId], [undefined, 'hsa', undefined])
+  assert.deepEqual(values('branch'), ['', 'hsa-toan', 'hsa-hoa'])
+  assert.match(subjects.innerHTML, /Toán &lt;i&gt;/)
+  assert.deepEqual(options('chapterId'), [])
+  assert.match(subjects.innerHTML, /data-track="HSA"[^>]*aria-pressed="true"/)
+  assert.doesNotMatch(subjects.innerHTML, /data-class=[^>]*aria-pressed="true"/)
+  await click({ branch: 'hsa-toan' })
+  assert.deepEqual([query.classId, query.chapterId], ['hsa', 'hsa-toan'])
+  assert.deepEqual(options('lessonId'), [])
+  await click({ branch: 'hsa-hoa' })
+  assert.deepEqual(options('lessonId'), ['', 'h1', 'h2'])
 
-  listeners.change({ target: { dataset: { filter: 'grade' }, value: '11' } })
-  assert.equal(query.grade, 11)
-  assert.equal(query.classId, undefined)
-  assert.equal(query.chapterId, undefined)
-  assert.equal(query.lessonId, undefined)
-  assert.doesNotMatch(subjects.innerHTML, /data-track=|data-branch=/)
+  items = [{ id: 'd', title: 'Đề HSA', kind: 'REVIEW', classId: 'hsa', chapterId: 'hsa-toan', lessonId: null, grade: null, subject: null,
+    track: { code: 'HSA', name: 'HSA' }, sizeBytes: 1, downloads: 0 }]
+  await click({ branch: '' })
+  assert.match(list.innerHTML, /HSA · Toán &lt;i&gt;/)
+  assert.doesNotMatch(list.innerHTML, /null|undefined|#guest-exams/)
+
+  choose('grade', '11')
+  assert.deepEqual([query.grade, query.classId, query.chapterId], [11, undefined, undefined])
+  assert.deepEqual(values('track'), ['HSA'])
+
+  root.dataset.resource = 'exams'
+  items = []
+  await bindGuestPortalEvents()
+  assert.deepEqual(values('track'), ['VACT'])
+  assert.match(subjects.innerHTML, /V-ACT/)
 })
 
 test('Phòng thi và kết quả nêu đúng quyền làm bài, mức điểm và bài chờ chấm', async t => {

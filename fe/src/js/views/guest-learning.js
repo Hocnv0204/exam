@@ -9,9 +9,11 @@ const message = error => error?.message || 'Không thể tải dữ liệu. Hãy
 
 function topicLink(q) {
   const [grade,subject] = q.course.split('-')
-  const query = new URLSearchParams({grade,classId:q.classId,chapterId:q.chapterId,lessonId:q.lessonId})
+  // Kì thi riêng (KT-HSA…) không có lớp và chưa có lộ trình.
+  const track = grade === 'KT'
+  const query = new URLSearchParams({...(!track && {grade}),classId:q.classId,chapterId:q.chapterId,lessonId:q.lessonId})
   return `<div class="gp-actions"><a class="gp-outline" href="#guest-library?${esc(query)}">Ôn bài</a>
-    <a href="#roadmap-${subject === 'Toán' ? 'math-' : ''}${encodeURIComponent(grade)}">Lộ trình ${esc(subject)} ${esc(grade)}</a></div>`
+    ${track ? '' : `<a href="#roadmap-${subject === 'Toán' ? 'math-' : ''}${encodeURIComponent(grade)}">Lộ trình ${esc(subject)} ${esc(grade)}</a>`}</div>`
 }
 
 export function bindLearning(root, member, active, params, getItems) {

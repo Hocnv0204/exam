@@ -555,6 +555,24 @@ async function run() {
     assert.equal(adapter.insertedRows.length, 0)
   })
 
+  await test('Đề thuộc kì thi riêng (KT-HSA): câu đủ metadata vẫn đồng bộ, câu thiếu chỉ báo lý do', async () => {
+    const lesson = { ...dynamicLesson(), title: 'Đề thi thử', chapters: { ...dynamicLesson().chapters, title: 'Toán học và xử lí số liệu',
+      classes: { id: 'kt', name: 'Cổng khách · HSA', grade_block: 'KT-HSA' } } }
+    const run = async question => {
+      const adapter = makeAdapter(makeTaxonomy())
+      return [await syncHomeworkQuestionsToConstantBank(adapter, { questions: [question], dynamicLesson: lesson, homeworkTitle: 'HSA' }), adapter]
+    }
+    const [plain, untouched] = await run(mcQuestion({ classTag: null, gradeTag: null, subjectTag: null, chapterTag: null, lessonTag: null }))
+    assert.equal(plain.createdCount + plain.failedCount, 0)
+    assert.equal(plain.unsyncedCount, 1)
+    assert.match(plain.reasons[0].reason, /./)
+    assert.equal(untouched.insertedRows.length, 0)
+    const [tagged, adapter] = await run(mcQuestion({ gradeTag: '12', subjectTag: 'Toán', chapterTag: 'Chương 1. Ứng dụng đạo hàm', lessonTag: 'Bài 1. Tính đơn điệu của hàm số' }))
+    assert.equal(tagged.createdCount, 1)
+    assert.equal(adapter.insertedRows[0].grade_block, '12-Toán')
+    assert.equal(adapter.insertedRows[0].class_id, null)
+  })
+
   await test('Trùng lặp trong cùng batch chỉ ghi 1 câu', async () => {
     const adapter = makeAdapter(makeTaxonomy())
     const first = mcQuestion({ questionNumber: 1 })
