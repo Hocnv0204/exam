@@ -5,6 +5,7 @@ import { createServiceRoleClient } from '../../shared/supabase-client.ts'
 import { copyItems, documentPatches, EXPORT_LIMIT, orderedIds, pageFilters, pdfKey, titleList, uuid } from './logic.ts'
 import { createStudentSchema } from '../../shared/validators.ts'
 import { practice, publicPrompt } from './practice.ts'
+import { readSiteContent } from './site-content.ts'
 import { visitRateKey, recordGuestEvent } from '../../shared/guest-analytics.ts'
 
 const invalid = () => errorResponse('Thông tin không hợp lệ.', 400)
@@ -48,6 +49,12 @@ serve(async req => {
         return error ? failed() : jsonResponse(data, 200, noStore)
       }
       if (resource === 'catalog') return jsonResponse(await catalog(db, admin))
+      if (resource === 'site-content') {
+        const { data, error } = await db.rpc('guest_site_state')
+        if (error) return failed()
+        // Bản nháp chỉ dành cho quản trị.
+        return jsonResponse(admin ? data : { content: data.published }, 200, noStore)
+      }
       if (['account-detail', 'exam-detail'].includes(resource)) {
         if (!admin) return forbidden()
         if (!uuid(params.get('id'))) return invalid()
@@ -191,6 +198,17 @@ serve(async req => {
       const { data, error } = await db.rpc('guest_move_exam', { p_id: id, p_lesson: b.lessonId })
       if (error) return /INVALID_LESSON/.test(error.message || '') ? conflict('Bài học đích không còn. Hãy tải lại rồi chọn lại.') : failed()
       return data ? jsonResponse({ id }) : missing()
+    }
+    if (['save-site-draft', 'publish-site'].includes(action)) {
+      if (!Number.isInteger(b.version) || b.version < 1) return invalid()
+      const draft = action === 'save-site-draft'
+      const checked = draft && b.content !== null ? readSiteContent(b.content) : { content: null }
+      if (checked.error) return errorResponse(checked.error, 400)
+      const { data, error } = draft
+        ? await db.rpc('guest_save_site_draft', { p_version: b.version, p_draft: checked.content })
+        : await db.rpc('guest_publish_site', { p_version: b.version })
+      if (error) return failed()
+      return data ? jsonResponse(data) : conflict('Nội dung vừa được sửa ở một cửa sổ khác. Hãy tải lại.')
     }
     if (action === 'update-documents') {
       const items = documentPatches(b.items)

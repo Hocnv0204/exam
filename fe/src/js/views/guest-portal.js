@@ -4,7 +4,7 @@ import { getStudentTheme } from '../theme.js'
 import { escapeHtml } from '../utils/download-helper.js'
 import { renderMascot } from '../components/mascot.js'
 import { renderMochiPublicTopbar, bindMochiPublicTopbar } from '../components/mochi-public-topbar.js'
-import { TUTOR_PROFILE } from '../data/tutor-profile.js'
+import { currentContent, loadSiteContent, zaloLink } from '../data/site-content.js'
 import { bindLearning } from './guest-learning.js'
 import { practiceHash } from '../utils/guest-learning.js'
 
@@ -195,8 +195,8 @@ function examDialog(dialog, item, member) {
     ${member ? `<p>${label(item)} · ${esc(item.questionCount)} câu · ${esc(item.durationMinutes)} phút</p>
       <a class="gp-primary" href="#exam-room?homeworkId=${id}">Bắt đầu thi ${icon('arrow-right')}</a>` : `
       <p>Liên hệ admin qua Zalo để nhận tài khoản khách. Bạn vẫn có thể tải tài liệu miễn phí.</p>
-      <div class="gp-between"><b>Zalo · ${esc(TUTOR_PROFILE.phone)}</b><button type="button" data-copy>${icon('copy')} Sao chép</button></div>
-      <a class="gp-primary" href="${esc(TUTOR_PROFILE.zalo)}" target="_blank" rel="noopener noreferrer">Liên hệ admin qua Zalo ${icon('arrow-right')}</a>
+      <div class="gp-between"><b>Zalo · ${esc(currentContent().phone)}</b><button type="button" data-copy>${icon('copy')} Sao chép</button></div>
+      <a class="gp-primary" href="${esc(zaloLink(currentContent().phone))}" target="_blank" rel="noopener noreferrer">Liên hệ admin qua Zalo ${icon('arrow-right')}</a>
       <a class="gp-outline" href="#login?guestExamId=${id}">Đã có tài khoản? Đăng nhập</a>`}`
   dialog.showModal()
 }
@@ -263,6 +263,7 @@ export function bindGuestPortalEvents() {
   if (params.id) params.grade = ''
   else if (['11','12'].includes(url.get('grade'))) params.grade = Number(url.get('grade'))
   let classes, request, timer, items = [], tracks = []
+  if (resource === 'exams' && !member) void loadSiteContent()
   const learning = bindLearning(root, member, active, params, () => items)
   function leaveSharedLink() {
     if (params.id && !params.grade) params.grade = savedGrade()
@@ -383,7 +384,7 @@ export function bindGuestPortalEvents() {
     if ('retry' in d) return load()
     if ('copy' in d) {
       try {
-        await navigator.clipboard.writeText(TUTOR_PROFILE.phone)
+        await navigator.clipboard.writeText(currentContent().phone)
         button.textContent = 'Đã sao chép'
       } catch { button.textContent = 'Hãy sao chép thủ công' }
       return

@@ -7,6 +7,7 @@ import * as responses from '../shared/response-helper.ts'
 import * as logic from '../functions/guest-portal/logic.ts'
 import * as analytics from '../shared/guest-analytics.ts'
 import { practice, publicPrompt } from '../functions/guest-portal/practice.ts'
+import { readSiteContent, SECTIONS } from '../functions/guest-portal/site-content.ts'
 
 // Execute the Edge handler offline with the same request and response contracts.
 const source = readFileSync(new URL('../functions/guest-portal/index.ts',import.meta.url),'utf8')
@@ -34,7 +35,7 @@ function fixture(role, overrides = {}) {
     }
   }
   runInNewContext(handlerCode,{
-    ...responses,...logic,...analytics,practice,publicPrompt,URL,console,crypto,serve:fn=>{handle=fn},
+    ...responses,...logic,...analytics,practice,publicPrompt,readSiteContent,URL,console,crypto,serve:fn=>{handle=fn},
     Deno:{env:{get:()=> 'https://files.example'}},
     createServiceRoleClient:()=>db,
     requireAuth:async()=>{
@@ -152,7 +153,8 @@ test('Only admins can mutate, access admin projections or list guest accounts', 
     for (const body of [{action:'update-documents',items:[{id:actor,live:false}]},{action:'check-titles',titles:['Đề']},
       {action:'reorder',type:'track',ids:[actor]},{action:'set-visible',type:'track',id:actor,visible:true},
       {action:'save-track',name:'HSA'},{action:'delete-track',id:actor},{action:'move-exam',id:actor,lessonId:classId},
-      {action:'copy-exams',open:true,items:[{homeworkId:actor,lessonId:classId,title:'Đề'}]}]) assert.equal((await request('',body)).status,denied,body.action)
+      {action:'copy-exams',open:true,items:[{homeworkId:actor,lessonId:classId,title:'Đề'}]},
+      {action:'save-site-draft',version:1,content:null},{action:'publish-site',version:1}]) assert.equal((await request('',body)).status,denied,body.action)
     for (const resource of ['results-export','account-detail','exam-detail']) for (const flag of ['','&admin=true'])
       assert.equal((await request(`resource=${resource}&id=${actor}${flag}`)).status,denied,resource)
     if (role!=='guest') assert.equal((await request('resource=results')).status,denied)
@@ -369,4 +371,55 @@ test('Sao chép nhiều đề báo kết quả từng đề; đổi vị trí b�
   assert.equal(calls[0][1].p_title,'Đề A')
   assert.equal((await request('',{action:'move-exam',id:actor,lessonId:chapterId})).status,409)
   assert.equal((await fixture('admin',{guest_move_exam:()=>({data:false})}).request('',{action:'move-exam',id:actor,lessonId:chapterId})).status,404)
+})
+
+const site=()=>({name:'Nguyễn Văn A',title:'Gia sư Toán',intro:'Dòng 1\r\nDòng 2',phone:'0912 345 678',email:' a@b.vn ',scoreTitle:'Điểm thi',
+  scores:[{subject:'Toán',point:'9.2'}],facts:[{label:'Học vấn',text:'ĐH A\nKhoa B'}],
+  experiences:[{title:'Gia sư',organization:'',period:'',achievements:['Khoá 1: tốt']}],sections:SECTIONS.map(id=>({id,visible:id!=='quiz'}))})
+
+test('Nội dung giới thiệu: làm sạch bản đúng, từ chối khóa lạ, sai kiểu, quá dài',()=>{
+  const {content}=readSiteContent(site())
+  assert.equal(content.phone,'0912345678')
+  assert.equal(content.email,'a@b.vn')
+  assert.equal(content.intro,'Dòng 1\nDòng 2')
+  assert.deepEqual(content.sections.map(s=>s.id),SECTIONS)
+  assert.ok(readSiteContent({...site(),scoreTitle:'',scores:[],facts:[],experiences:[]}).content)
+  const bad={name:['','x'.repeat(61),5,'A\nB'],phone:['123','+84912345678','0912345678<',null,912345678,['0912345678']],email:['a@b','a b@c.vn','"><x@y.vn',''],intro:['','x'.repeat(301)],
+    scores:[{},[{subject:'Toán'}],[{subject:'Toán',point:'9',x:1}],Array(7).fill({subject:'A',point:'1'})],facts:[[{label:'A',text:''}]],
+    experiences:[[{title:'A'}],[{title:'A',organization:'',period:'',achievements:[1]}],Array(11).fill(site().experiences[0])],
+    sections:[[],site().sections.slice(1),site().sections.with(0,site().sections[1]),site().sections.with(0,{id:'la',visible:true}),site().sections.with(0,{id:'work',visible:'yes'})]}
+  for (const [key,values] of Object.entries(bad)) for (const value of values) {
+    const result=readSiteContent({...site(),[key]:value})
+    assert.ok(result.error&&!result.content,`${key}: ${JSON.stringify(value)}`)
+  }
+  assert.ok(readSiteContent({...site(),html:'<b>'}).error)
+  for (const value of [null,[],'x',{...site(),name:undefined}]) assert.ok(readSiteContent(value).error)
+  const {intro:_,...missing}=site()
+  assert.ok(readSiteContent(missing).error)
+})
+
+test('Nội dung giới thiệu: khách chỉ thấy bản đã đăng; lưu và đăng theo đúng số phiên bản',async()=>{
+  const state={draft:{name:'Nháp'},published:{name:'Đã đăng'},version:4}
+  const rpc={guest_site_state:()=>({data:state}),guest_save_site_draft:p=>({data:p.p_version===4?{...state,version:5}:null}),guest_publish_site:p=>({data:p.p_version===4?{version:5}:null})}
+  for (const role of [null,'guest','student','admin']) {
+    const body=await (await fixture(role,rpc).request('resource=site-content')).json()
+    assert.deepEqual(body.data,{content:{name:'Đã đăng'}})
+    assert.equal((await fixture(role,rpc).request('resource=site-content&admin=true')).status,role==='admin'?200:403)
+  }
+  const {request,calls}=fixture('admin',rpc)
+  assert.deepEqual((await (await request('resource=site-content&admin=true')).json()).data,state)
+  const save=body=>request('',{action:'save-site-draft',version:4,content:site(),...body})
+  for (const version of [undefined,0,'4',1.5]) assert.equal((await save({version})).status,400)
+  const wrong=await save({content:{...site(),phone:'1'}})
+  assert.equal(wrong.status,400)
+  assert.match((await wrong.json()).error,/Số điện thoại/)
+  assert.equal((await save({content:undefined})).status,400)
+  assert.equal(calls.length,1)
+  assert.equal((await save()).status,200)
+  assert.equal(calls.at(-1)[1].p_draft.phone,'0912345678')
+  assert.equal((await save({content:null})).status,200)
+  assert.equal(calls.at(-1)[1].p_draft,null)
+  assert.equal((await save({version:3})).status,409)
+  assert.equal((await request('',{action:'publish-site',version:3})).status,409)
+  assert.equal((await request('',{action:'publish-site',version:4})).status,200)
 })

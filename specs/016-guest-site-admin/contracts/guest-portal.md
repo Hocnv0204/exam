@@ -45,7 +45,7 @@ Trả `{ items, total, page, limit }`. Tham số chung: `page`, `limit` (5, 10, 
 
 # Đợt 2 — Số liệu, tài khoản, chi tiết
 
-Mọi mục dưới đây cần ADMIN. Điểm `mark`, `average`, `best` theo thang 10, làm tròn 2 chữ số, `null` khi chưa có bài. Kỳ `today | 7d | 30d | all` tính theo ngày Việt Nam.
+Mọi mục dưới đây cần ADMIN. Điểm `mark`, `average`, `best` theo thang 10, làm tròn 2 chữ số, `null` khi chưa có bài. Bài còn câu tự luận chưa chấm vẫn đếm là bài nộp nhưng `mark: null, pending: true` và không vào trung bình, nhóm điểm. Kỳ `today | 7d | 30d | all` tính theo ngày Việt Nam.
 
 ## Đọc: `guestList(resource, { admin: true, … })`
 
@@ -54,7 +54,7 @@ Mọi mục dưới đây cần ADMIN. Điểm `mark`, `average`, `best` theo th
 - `results-export`: cùng bộ lọc, tối đa 5.000 bài mới nhất; `total` là số bài thật để FE báo khi tệp bị cắt.
 - `accounts`: lọc `q, status (active | never | locked)`, `sort (active | new | submissions | title)`. Mục có `id, username, fullName, isLocked, createdAt, lastActiveAt, submissions, average`.
 - `account-detail` (`id`): thông tin tài khoản, `stats { submissions, exams, average, best, practices }`, `days` (ngày có làm thử thách, mới trước), `trend` (tối đa 30 bài, cũ trước), `lessons [{ lessonId, name, correct, total }]` thấp nhất trước, `documents` (tối đa 10). 404 nếu không phải tài khoản khách.
-- `exam-detail` (`id`): thông tin đề, `open` (khách có thấy thật không), `stats { submissions, guests, average, best, averageSeconds, bins }`, `attempts` (mọi lượt sẽ mất nếu xóa đề), `practices`, `practiceSince`, `hardest [{ id, number, wrong, total, text }]` tối đa 5. 404 nếu không phải đề khách.
+- `exam-detail` (`id`): thông tin đề, `open` (khách có thấy thật không), `stats { submissions, guests, average, best, averageSeconds, bins }`, `attempts` (mọi lượt sẽ mất nếu xóa đề), `practices`, `practiceSince`, `hardest [{ id, number, wrong, total, text }]` tối đa 5, `text` là 300 ký tự đầu của câu hỏi. 404 nếu không phải đề khách.
 
 ## Thao tác: `guestAction(action, data)`
 
@@ -64,3 +64,17 @@ Mọi mục dưới đây cần ADMIN. Điểm `mark`, `average`, `best` theo th
 | `move-exam` | `{ id, lessonId }` | `{ id }`. 409 nếu bài học đích không còn, 404 nếu không phải đề khách |
 
 Lượt luyện của từng đề chỉ có từ khi migration đợt 2 chạy (`practiceSince`); lượt trước đó không gắn được với đề.
+
+# Đợt 3 — Trang giới thiệu
+
+`content` gồm `name, title, intro, phone, email, scoreTitle, scores [{ subject, point }] (tối đa 6), facts [{ label, text }] (tối đa 6), experiences [{ title, organization, period, achievements [] (tối đa 12) }] (tối đa 10), sections [{ id, visible }]`. `sections` phải có đủ 7 mục `work, classes, free, quiz, latest, roads, benefits`, mỗi mục một lần; thứ tự trong mảng là thứ tự trên trang. Thiếu khóa, thừa khóa hoặc sai kiểu thì 400 kèm lời nhắc.
+
+- `guestList('site-content')` (công khai): `{ content }`, là bản đã đăng hoặc `null` khi chưa đăng lần nào. Không bao giờ trả bản nháp.
+- `guestList('site-content', { admin: true })`: `{ draft, published, version, updatedAt, publishedAt }`. `draft: null` là không có thay đổi chưa đăng.
+
+| action | data | trả về, lỗi |
+|---|---|---|
+| `save-site-draft` | `{ version, content \| null }`; `null` là bỏ bản nháp | Trạng thái mới như trên. 409 nếu `version` đã cũ |
+| `publish-site` | `{ version }` | Trạng thái mới. 409 nếu `version` đã cũ |
+
+Trang khách hiện ngay bản đã đọc lần trước (hoặc nội dung trong mã nguồn), rồi vẽ lại khi có bản đã đăng khác. Không đọc được thì giữ nguyên.

@@ -184,7 +184,7 @@ export function mainTable(nodes, { track, total, selectedId, searching }) {
 }
 
 /** Kéo bằng chuột hoặc ngón tay; bấm phím mũi tên trên tay nắm; bấm tay nắm mà không kéo thì gọi onPick. */
-function bindSort(root, { signal, onDrop, onStep, onPick }) {
+export function bindSort(root, { signal, onDrop, onStep, onPick }) {
   let drag = null
   const rowsOf = list => [...list.children].filter(el => el.dataset.sortId)
   const ids = list => rowsOf(list).map(el => el.dataset.sortId)

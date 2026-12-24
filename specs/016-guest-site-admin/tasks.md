@@ -44,14 +44,14 @@ Theo [kế hoạch](plan.md). Chỉ đánh dấu sau khi Claude đã review và 
 - [x] T24 [P] `accounts.js`, `account-detail.js`: màn 06, 09, 15; gợi ý tài khoản, tin nhắn, đặt lại mật khẩu, khóa. (US9)
 - [x] T25 [P] `exam-detail.js`: màn 08; đổi vị trí, QR, xóa có xác nhận. (US10)
 - [x] T26 [P] `copy-exams.js`: màn 11, báo lỗi từng đề. (US11)
-- [ ] T27 Kiểm tra tổng như T17 → **dừng xin phép** → phát hành.
+- [x] T27 Kiểm tra tổng như T17 → **dừng xin phép** → phát hành.
 
 ## Đợt 3 — Trang giới thiệu
 
-- [ ] T28 Migration D, API nội dung và test: quyền, dữ liệu sai, hai cửa sổ cùng sửa.
-- [ ] T29 `site-content.js`: màn 07; nháp, xem trước, sắp xếp, đăng, hủy. (US12)
-- [ ] T30 `tutor-intro.js`, `guest-portal.js`: đọc nội dung đã đăng, dự phòng bằng `tutor-profile.js`. (US12)
-- [ ] T31 Kiểm tra tổng → **dừng xin phép** → phát hành.
+- [x] T28 Migration D, API nội dung và test: quyền, dữ liệu sai, hai cửa sổ cùng sửa.
+- [x] T29 `site-content.js`: màn 07; nháp, xem trước, sắp xếp, đăng, hủy. (US12)
+- [x] T30 `tutor-intro.js`, `guest-portal.js`: đọc nội dung đã đăng, dự phòng bằng `tutor-profile.js`. (US12)
+- [x] T31 Kiểm tra tổng → **dừng xin phép** → phát hành.
 
 ## Đối chiếu
 

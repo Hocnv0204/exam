@@ -16,7 +16,8 @@ export const TABS = [
   { id: 'exams', label: 'Phòng thi', icon: 'file-pen', subtitle: 'Đề dành riêng cho khách, tách khỏi lớp đang dạy.' },
   { id: 'catalog', label: 'Mục lục', icon: 'folder', subtitle: 'Dùng chung cho tài liệu và phòng thi.' },
   { id: 'results', label: 'Kết quả thi', icon: 'chart-column', subtitle: 'Theo dõi lượt thi của tài khoản khách.' },
-  { id: 'accounts', label: 'Tài khoản khách', icon: 'users', subtitle: 'Tạo tài khoản để khách đăng nhập và làm bài thi.' }
+  { id: 'accounts', label: 'Tài khoản khách', icon: 'users', subtitle: 'Tạo tài khoản để khách đăng nhập và làm bài thi.' },
+  { id: 'site', label: 'Trang giới thiệu', icon: 'globe', subtitle: 'Nội dung khách thấy đầu tiên khi vào site.' }
 ]
 
 // Màn con mở từ một tab: ?tab=exams&view=exam&id=…
@@ -52,7 +53,8 @@ export const screens = {
   catalog: () => loadScreen('catalog'),
   results: () => loadScreen('results'),
   accounts: () => loadScreen('accounts'),
-  account: () => loadScreen('account-detail')
+  account: () => loadScreen('account-detail'),
+  site: () => loadScreen('site-content')
 }
 
 export function resolveGuestSiteRoute(hash = globalThis.window?.location?.hash || '') {

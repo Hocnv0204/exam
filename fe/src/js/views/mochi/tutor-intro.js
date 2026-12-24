@@ -1,7 +1,8 @@
 import { api } from '../../api.js'
 import { renderMochiPublicTopbar, bindMochiPublicTopbar } from '../../components/mochi-public-topbar.js'
 import { getStudentTheme } from '../../theme.js'
-import { TUTOR_PROFILE, PLATFORM_BENEFITS } from '../../data/tutor-profile.js'
+import { PLATFORM_BENEFITS } from '../../data/tutor-profile.js'
+import { currentContent, loadSiteContent, normalizeContent, zaloLink } from '../../data/site-content.js'
 import { escapeHtml } from '../../utils/curriculum-search.js'
 import { ROADMAP_SUBJECTS } from '../../data/roadmaps/index.js'
 import { renderMascot } from '../../components/mascot.js'
@@ -58,7 +59,7 @@ export function renderIntroClassesEmpty() {
     <div class="m-intro-classes-state">
       <i class="fa-solid fa-calendar-day" aria-hidden="true"></i>
       <p>Hiện chưa có lớp mở công khai — liên hệ để được xếp lớp</p>
-      <a class="m-intro-btn m-intro-btn-outline" href="tel:${TUTOR_PROFILE.phone}">
+      <a class="m-intro-btn m-intro-btn-outline" href="tel:${currentContent().phone}">
         <i class="fa-solid fa-phone" aria-hidden="true"></i> Liên hệ ngay
       </a>
     </div>
@@ -186,98 +187,116 @@ function renderExperience(experience) {
     <article>
       <div><h3>${escapeHtml(experience.title)}</h3>${experience.period ? `<span>${escapeHtml(experience.period)}</span>` : ''}</div>
       ${experience.organization ? `<p>${escapeHtml(experience.organization)}</p>` : ''}
-      ${Array.isArray(experience.achievements) ? `<ul>${experience.achievements.map(item => {
+      ${experience.achievements.length ? `<ul>${experience.achievements.map(item => {
         const [cohort, ...rest] = item.split(':')
         return rest.length ? `<li><b>${escapeHtml(cohort)}</b><span>${escapeHtml(rest.join(':').trim())}</span></li>` : `<li><span>${escapeHtml(item)}</span></li>`
       }).join('')}</ul>` : ''}
     </article>`
 }
 
-export function renderTutorIntroView() {
-  const profile = TUTOR_PROFILE
-  const heading = (id, title, text = '') => `<div class="m-intro-heading"><h2 id="${id}">${title}</h2>${text ? `<p>${text}</p>` : ''}</div>`
-  return `
-    <div class="m-roadmap m-intro" data-roadmap-theme="${escapeHtml(getStudentTheme())}">
-      ${renderMochiPublicTopbar({ active: 'gioi-thieu' })}
-      <main>
-        <section class="m-intro-hero" aria-labelledby="m-intro-title">
-          <div class="m-intro-hero-copy">
-            <div class="m-intro-who">
-              <div class="m-intro-avatar" aria-hidden="true">${escapeHtml(profile.initials)}</div>
-              <p>${escapeHtml(profile.title)}</p>
-            </div>
-            <h1 id="m-intro-title">${escapeHtml(profile.name)}</h1>
-            <p>Kèm Toán, Hóa lớp 11 và 12. Vào lớp có bài tập chấm điểm ngay, lời giải chi tiết và lộ trình từng tuần.</p>
-            <div class="m-intro-actions">
-              <a class="m-intro-btn m-intro-btn-zalo" href="${profile.zalo}" target="_blank" rel="noopener noreferrer">${icon('comment-dots')} Nhắn Zalo</a>
-              <a class="m-intro-btn m-intro-btn-outline" href="tel:${profile.phone}">${icon('phone')} ${profile.phone}</a>
-              <a class="m-intro-btn m-intro-btn-outline" href="mailto:${profile.email}">${icon('envelope')} Email</a>
-            </div>
-          </div>
-          <div class="m-intro-profile">
-            <h2>Điểm thi THPT 2022</h2>
-            <ul class="m-intro-scores">${profile.education.examScores.map(score => {
-              const [, subject, point] = score.match(/^(.*)\s(\S+)$/) || [null, score, '']
-              return `<li><strong>${escapeHtml(point)}</strong><span>${escapeHtml(subject)}</span></li>`
-            }).join('')}</ul>
-            <dl>
-              <div><dt>Học vấn</dt><dd>${escapeHtml(profile.education.major)}, ${escapeHtml(profile.education.institution)} (${escapeHtml(profile.education.period)})</dd></div>
-              <div><dt>Kết quả học tập</dt><dd>${escapeHtml(profile.education.classification)}, ${escapeHtml(profile.education.cpa)}<br>${profile.education.scholarships.map(escapeHtml).join('<br>')}</dd></div>
-              <div><dt>Giải thưởng</dt><dd>${escapeHtml(profile.education.award)}</dd></div>
-            </dl>
-          </div>
-        </section>
+const heading = (id, title, text = '') => `<div class="m-intro-heading"><h2 id="${id}">${title}</h2>${text ? `<p>${text}</p>` : ''}</div>`
+const initials = name => {
+  const parts = name.trim().split(/\s+/)
+  return [parts[0], parts.length > 1 && parts.at(-1)].filter(Boolean).map(p => [...p][0]).join('').toLocaleUpperCase('vi')
+}
+const lines = value => value.split('\n').map(escapeHtml).join('<br>')
 
-        <section class="m-intro-section" aria-labelledby="m-intro-work-title">
-          ${heading('m-intro-work-title', 'Kinh nghiệm giảng dạy')}
-          <div class="m-intro-work">
-            <div>${profile.experiences.filter(item => !item.achievements).map(renderExperience).join('')}</div>
-            <div>${profile.experiences.filter(item => item.achievements).map(renderExperience).join('')}</div>
-          </div>
-        </section>
-
-        <section class="m-intro-section" aria-labelledby="m-intro-classes-title">
-          ${heading('m-intro-classes-title', 'Lớp đang mở', 'Lịch học, học phí và số chỗ còn lại của từng lớp.')}
-          <div id="m-intro-classes" aria-live="polite">${renderClassesSkeleton()}</div>
-        </section>
-
-        <section class="m-intro-section m-intro-free" aria-labelledby="m-intro-start-title">
-          <nav class="m-intro-start" aria-labelledby="m-intro-start-title">
+const startNav = () => `<nav class="m-intro-start" aria-labelledby="m-intro-start-title">
             ${heading('m-intro-start-title', 'Học miễn phí, không cần tài khoản')}
             <div>${START_LINKS.map(([href, name, title, text]) => `
               <a href="#${href}">${icon(name)}<span><strong>${title}</strong><small>${text}</small></span></a>`).join('')}
             </div>
-          </nav>
-          <div class="m-intro-quiz">
+          </nav>`
+
+const quizBox = () => `<div class="m-intro-quiz">
             <div class="m-intro-quiz-head"><h3>Thử một câu</h3><div aria-hidden="true">${renderMascot({ size: 84, mood: 'cheer' })}</div></div>
             <div data-quiz-body>${renderSampleQuestion(0)}</div>
+          </div>`
+
+const SECTION_HTML = {
+  work: ({ experiences }) => experiences.length ? `<section class="m-intro-section" aria-labelledby="m-intro-work-title">
+          ${heading('m-intro-work-title', 'Kinh nghiệm giảng dạy')}
+          <div class="m-intro-work">
+            <div>${experiences.filter(item => !item.achievements.length).map(renderExperience).join('')}</div>
+            <div>${experiences.filter(item => item.achievements.length).map(renderExperience).join('')}</div>
           </div>
-        </section>
-
-        <div class="m-intro-section" data-latest hidden></div>
-
-        <section class="m-intro-section" aria-labelledby="m-intro-roads-title">
+        </section>` : '',
+  classes: () => `<section class="m-intro-section" aria-labelledby="m-intro-classes-title">
+          ${heading('m-intro-classes-title', 'Lớp đang mở', 'Lịch học, học phí và số chỗ còn lại của từng lớp.')}
+          <div id="m-intro-classes" aria-live="polite">${renderClassesSkeleton()}</div>
+        </section>`,
+  free: () => `<section class="m-intro-section" aria-labelledby="m-intro-start-title">
+          ${startNav()}
+        </section>`,
+  quiz: () => `<section class="m-intro-section" aria-label="Câu hỏi mẫu">
+          ${quizBox()}
+        </section>`,
+  // Hai mục này đứng cạnh nhau thì xếp thành hai cột.
+  'free+quiz': () => `<section class="m-intro-section m-intro-free" aria-labelledby="m-intro-start-title">
+          ${startNav()}
+          ${quizBox()}
+        </section>`,
+  latest: () => '<div class="m-intro-section" data-latest hidden></div>',
+  roads: () => `<section class="m-intro-section" aria-labelledby="m-intro-roads-title">
           ${heading('m-intro-roads-title', 'Lộ trình theo từng tuần', 'Biết tuần này học bài nào, dạng nào hay gặp trong đề.')}
           <div class="m-intro-roads">${ROADMAP_SUBJECTS.map(s => `
             <a href="#${escapeHtml(s.route)}"><i class="fa-solid ${escapeHtml(s.icon)}" aria-hidden="true"></i><strong>${escapeHtml(s.label)}</strong><small>${escapeHtml(s.tagline)}</small></a>`).join('')}
           </div>
-        </section>
-
-        <section class="m-intro-section" aria-labelledby="m-intro-benefits-title">
+        </section>`,
+  benefits: () => `<section class="m-intro-section" aria-labelledby="m-intro-benefits-title">
           ${heading('m-intro-benefits-title', 'Khi vào lớp, bạn có thêm')}
           <ul class="m-intro-benefits">
             ${PLATFORM_BENEFITS.map(benefit => `<li><i class="${escapeHtml(benefit.icon)}" aria-hidden="true"></i><div><h3>${escapeHtml(benefit.title)}</h3><p>${escapeHtml(benefit.description)}</p></div></li>`).join('')}
           </ul>
+        </section>`
+}
+
+function renderMain(content) {
+  const zalo = escapeHtml(zaloLink(content.phone))
+  const phone = escapeHtml(content.phone)
+  const ids = content.sections.filter(s => s.visible).map(s => s.id).join(' ').replace('free quiz', 'free+quiz').split(' ').filter(Boolean)
+  const hasProfile = content.scores.length || content.facts.length
+  return `
+        <section class="m-intro-hero" aria-labelledby="m-intro-title">
+          <div class="m-intro-hero-copy">
+            <div class="m-intro-who">
+              <div class="m-intro-avatar" aria-hidden="true">${escapeHtml(initials(content.name))}</div>
+              <p>${escapeHtml(content.title)}</p>
+            </div>
+            <h1 id="m-intro-title">${escapeHtml(content.name)}</h1>
+            <p>${lines(content.intro)}</p>
+            <div class="m-intro-actions">
+              <a class="m-intro-btn m-intro-btn-zalo" href="${zalo}" target="_blank" rel="noopener noreferrer">${icon('comment-dots')} Nhắn Zalo</a>
+              <a class="m-intro-btn m-intro-btn-outline" href="tel:${phone}">${icon('phone')} ${phone}</a>
+              <a class="m-intro-btn m-intro-btn-outline" href="mailto:${escapeHtml(content.email)}">${icon('envelope')} Email</a>
+            </div>
+          </div>
+          ${hasProfile ? `<div class="m-intro-profile">
+            ${content.scores.length ? `<h2>${escapeHtml(content.scoreTitle || 'Điểm thi')}</h2>
+            <ul class="m-intro-scores">${content.scores.map(({ subject, point }) => `<li><strong>${escapeHtml(point)}</strong><span>${escapeHtml(subject)}</span></li>`).join('')}</ul>` : ''}
+            ${content.facts.length ? `<dl>
+              ${content.facts.map(({ label, text }) => `<div><dt>${escapeHtml(label)}</dt><dd>${lines(text)}</dd></div>`).join('\n              ')}
+            </dl>` : ''}
+          </div>` : ''}
         </section>
+
+        ${ids.map(id => SECTION_HTML[id](content)).filter(Boolean).join('\n\n        ')}
 
         <section class="m-intro-section m-intro-final" aria-labelledby="m-intro-cta-title">
           <div><h2 id="m-intro-cta-title">Chưa biết nên bắt đầu từ đâu?</h2><p>Nhắn Zalo để được tư vấn lớp phù hợp, hoặc học thử trước.</p></div>
           <div class="m-intro-actions">
-            <a class="m-intro-btn m-intro-btn-zalo" href="${profile.zalo}" target="_blank" rel="noopener noreferrer">${icon('comment-dots')} Nhắn Zalo</a>
+            <a class="m-intro-btn m-intro-btn-zalo" href="${zalo}" target="_blank" rel="noopener noreferrer">${icon('comment-dots')} Nhắn Zalo</a>
             <a class="m-intro-btn m-intro-btn-outline" href="#trial?tab=lessons">Học thử miễn phí</a>
           </div>
         </section>
-      </main>
+      `
+}
+
+export function renderTutorIntroView(content = currentContent()) {
+  return `
+    <div class="m-roadmap m-intro" data-roadmap-theme="${escapeHtml(getStudentTheme())}">
+      ${renderMochiPublicTopbar({ active: 'gioi-thieu' })}
+      <main>${renderMain(content)}</main>
     </div>
   `
 }
@@ -308,20 +327,18 @@ export async function fetchNewestExams() {
   return newest.length ? newest : fetchLatest('exams')
 }
 
-async function loadLatest(root) {
+// cache giữ kết quả trong một lần mở trang, để vẽ lại nội dung không phải tải lại.
+async function loadLatest(root, cache) {
   const slot = root?.querySelector('[data-latest]')
   if (!slot) return
-  const [documents, exams] = await Promise.all([fetchLatest('documents'), fetchNewestExams()])
+  cache.latest ||= Promise.all([fetchLatest('documents'), fetchNewestExams()])
+  const [documents, exams] = await cache.latest
   if (!slot.isConnected) return
   slot.innerHTML = renderIntroLatest(documents, exams)
   slot.hidden = !slot.innerHTML
 }
 
-export function bindTutorIntroEvents() {
-  const root = document.querySelector('.m-intro')
-  bindMochiPublicTopbar(root)
-  bindSampleQuestion(root)
-  void loadLatest(root)
+function bindClasses(cache) {
   const container = document.getElementById('m-intro-classes')
   if (!container) return
 
@@ -333,12 +350,14 @@ export function bindTutorIntroEvents() {
       retryButton.setAttribute('aria-busy', 'true')
     }
     try {
-      const data = await api.getPublicIntro()
+      cache.classes ||= api.getPublicIntro()
+      const data = await cache.classes
       if (requestId !== classesRequestId || document.getElementById('m-intro-classes') !== container) return
       container.innerHTML = Array.isArray(data?.classes) && data.classes.length > 0
         ? renderIntroClassCards(data)
         : renderIntroClassesEmpty()
     } catch (_) {
+      cache.classes = null
       if (requestId !== classesRequestId || document.getElementById('m-intro-classes') !== container) return
       container.innerHTML = renderIntroClassesError()
     }
@@ -351,4 +370,43 @@ export function bindTutorIntroEvents() {
   })
 
   loadClasses()
+}
+
+/** Tên khung xem trước trong trang quản trị; nội dung nháp được gửi vào bằng postMessage. */
+export const PREVIEW_FRAME = 'site-preview'
+
+export function bindTutorIntroEvents() {
+  const root = document.querySelector('.m-intro')
+  const main = root?.querySelector('main')
+  bindMochiPublicTopbar(root)
+  const cache = {}
+  const bindMain = () => {
+    bindSampleQuestion(root)
+    void loadLatest(root, cache)
+    bindClasses(cache)
+  }
+  bindMain()
+  if (!main) return
+
+  let shown = currentContent()
+  const show = content => {
+    if (!main.isConnected || JSON.stringify(content) === JSON.stringify(shown)) return
+    shown = content
+    main.innerHTML = renderMain(content)
+    bindMain()
+  }
+
+  if (window.name === PREVIEW_FRAME && window.parent !== window) {
+    // Trong khung xem trước chỉ cuộn được, bấm liên kết không rời trang.
+    root.addEventListener('click', event => {
+      event.preventDefault()
+      event.stopPropagation()
+    }, true)
+    window.addEventListener('message', event => {
+      if (event.origin === window.location.origin && event.source === window.parent && event.data?.type === PREVIEW_FRAME) show(normalizeContent(event.data.content))
+    })
+    window.parent.postMessage({ type: `${PREVIEW_FRAME}-ready` }, window.location.origin)
+    return
+  }
+  void loadSiteContent().then(show)
 }

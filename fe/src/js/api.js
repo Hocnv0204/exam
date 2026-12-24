@@ -868,7 +868,7 @@ export const api = {
     for (const [key, value] of Object.entries(params)) {
       if (value != null && value !== '') search.set(key, value)
     }
-    const anonymous = !state.token && ['catalog', 'documents', 'exams'].includes(resource) && !params.admin
+    const anonymous = !state.token && ['catalog', 'documents', 'exams', 'site-content'].includes(resource) && !params.admin
     return request(`guest-portal?${search}`, { ...options, method: 'GET', isPublic: anonymous, omitAuthorization: anonymous,
       preserveSession: resource === 'analytics' })
   },
