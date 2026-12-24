@@ -6,7 +6,7 @@ import { transformSync } from '../../fe/node_modules/esbuild/lib/main.js'
 import * as responses from '../shared/response-helper.ts'
 import * as logic from '../functions/guest-portal/logic.ts'
 import * as analytics from '../shared/guest-analytics.ts'
-import { practice } from '../functions/guest-portal/practice.ts'
+import { practice, publicPrompt } from '../functions/guest-portal/practice.ts'
 
 // Execute the Edge handler offline with the same request and response contracts.
 const source = readFileSync(new URL('../functions/guest-portal/index.ts',import.meta.url),'utf8')
@@ -34,7 +34,7 @@ function fixture(role, overrides = {}) {
     }
   }
   runInNewContext(handlerCode,{
-    ...responses,...logic,...analytics,practice,URL,console,crypto,serve:fn=>{handle=fn},
+    ...responses,...logic,...analytics,practice,publicPrompt,URL,console,crypto,serve:fn=>{handle=fn},
     Deno:{env:{get:()=> 'https://files.example'}},
     createServiceRoleClient:()=>db,
     requireAuth:async()=>{
@@ -151,7 +151,10 @@ test('Only admins can mutate, access admin projections or list guest accounts', 
     assert.equal((await request('',{action:'set-practice',id:actor,enabled:true})).status,denied)
     for (const body of [{action:'update-documents',items:[{id:actor,live:false}]},{action:'check-titles',titles:['Đề']},
       {action:'reorder',type:'track',ids:[actor]},{action:'set-visible',type:'track',id:actor,visible:true},
-      {action:'save-track',name:'HSA'},{action:'delete-track',id:actor}]) assert.equal((await request('',body)).status,denied,body.action)
+      {action:'save-track',name:'HSA'},{action:'delete-track',id:actor},{action:'move-exam',id:actor,lessonId:classId},
+      {action:'copy-exams',open:true,items:[{homeworkId:actor,lessonId:classId,title:'Đề'}]}]) assert.equal((await request('',body)).status,denied,body.action)
+    for (const resource of ['results-export','account-detail','exam-detail']) for (const flag of ['','&admin=true'])
+      assert.equal((await request(`resource=${resource}&id=${actor}${flag}`)).status,denied,resource)
     if (role!=='guest') assert.equal((await request('resource=results')).status,denied)
     assert.equal(calls.length,0)
   }
@@ -182,7 +185,7 @@ test('Practice projects prompts, binds identity and version, and never persists 
   rows[0].mc_answer = 'B'
   const attempts = await Promise.all([call(submit),call(submit)])
   assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409])
-  assert.deepEqual(recorded,[{p_kind:'practice',p_event_id:start.ticket.id,p_document_id:null}])
+  assert.deepEqual(recorded,[{p_kind:'practice',p_event_id:start.ticket.id,p_document_id:null,p_homework_id:classId}])
   const result = (await attempts.find(r=>r.ok).json()).data
   assert.equal(result.score,10)
   assert.equal(result.feedback[0].answer,undefined)
@@ -323,4 +326,47 @@ test('homework-detail không trả câu hỏi của đề khách đang ẩn, tr�
   touched.length=0; allowed=false; isGuest=false
   await read()
   assert.ok(touched.includes('questions'))
+})
+
+test('Số liệu quản trị: bộ lọc chỉ nhận giá trị cho phép, khách không dùng được',async()=>{
+  const admin=fixture('admin'), guest=fixture('guest')
+  const send=query=>admin.request(`${query}&admin=true`)
+  for (const query of ['resource=results&period=year','resource=results&scoreBin=10','resource=accounts&status=xoa',
+    'resource=results&studentId=x','resource=exam-detail&id=x','resource=account-detail']) assert.equal((await send(query)).status,400,query)
+  assert.equal(admin.calls.length,0)
+  assert.equal((await send(`resource=results&period=7d&scoreBin=0&studentId=${actor}`)).status,200)
+  assert.deepEqual(JSON.parse(JSON.stringify(admin.calls[0])),['guest_results',{p_filter:{page:1,limit:10,studentId:actor,period:'7d',scoreBin:'0',q:''}}])
+  await send('resource=results-export&page=4&limit=10&scoreBand=low')
+  assert.deepEqual({...admin.calls[1][1].p_filter},{page:1,limit:5000,scoreBand:'low',q:''})
+  await send('resource=accounts&status=never&sort=active')
+  assert.equal(admin.calls[2][0],'guest_accounts')
+  await guest.request('resource=results&period=7d&scoreBin=1')
+  assert.equal(guest.calls[0][0],'guest_page')
+  assert.deepEqual(Object.keys(guest.calls[0][1].p_filter).sort(),['limit','page','q'])
+  assert.equal((await guest.request('resource=documents&sort=active')).status,400)
+})
+
+test('Chi tiết đề rút gọn nội dung câu hỏi, không có thì 404',async()=>{
+  const hard=[{id:actor,number:3,prompt:JSON.stringify({text:'2+2',options:[{text:'4',isCorrect:true}],explanation:'lộ'}),content:null,wrong:2,total:4}]
+  const {request}=fixture('admin',{guest_exam_detail:()=>({data:{id:actor,hardest:hard}}),guest_account_detail:()=>({data:null})})
+  const data=(await (await request(`resource=exam-detail&admin=true&id=${actor}`)).json()).data
+  assert.deepEqual(data.hardest,[{id:actor,number:3,wrong:2,total:4,text:'2+2'}])
+  assert.equal((await request(`resource=account-detail&admin=true&id=${actor}`)).status,404)
+})
+
+test('Sao chép nhiều đề báo kết quả từng đề; đổi vị trí báo rõ lý do',async()=>{
+  const item={homeworkId:actor,lessonId:chapterId,title:' Đề A '}
+  const {request,calls}=fixture('admin',{guest_move_exam:()=>({error:{message:'INVALID_LESSON'}}),
+    guest_copy_exam:p=>p.p_source===classId?{error:{message:'Invalid exam'}}:{data:chapterId}})
+  const copy=body=>request('',{action:'copy-exams',open:false,...body})
+  for (const items of [undefined,[],[{...item,title:' '}],[{...item,title:'x'.repeat(121)}],[item,{...item,lessonId:'x'}],Array(21).fill(item)])
+    assert.equal((await copy({items})).status,400)
+  assert.equal((await copy({items:[item],open:'yes'})).status,400)
+  assert.equal(calls.length,0)
+  const {results}=(await (await copy({items:[item,{...item,homeworkId:classId}]})).json()).data
+  assert.deepEqual(results[0],{homeworkId:actor,id:chapterId,live:false})
+  assert.match(results[1].error,/chưa có câu hỏi/)
+  assert.equal(calls[0][1].p_title,'Đề A')
+  assert.equal((await request('',{action:'move-exam',id:actor,lessonId:chapterId})).status,409)
+  assert.equal((await fixture('admin',{guest_move_exam:()=>({data:false})}).request('',{action:'move-exam',id:actor,lessonId:chapterId})).status,404)
 })

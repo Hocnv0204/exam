@@ -370,7 +370,7 @@ test('rowOf, emptyTrackHtml, destinationFields render đúng dữ liệu, trạn
   assert.match(destEmpty, /data-create-lesson/)
 })
 
-test('mount: lọc, trễ tìm kiếm 300ms, bỏ phản hồi cũ, thử lại lỗi, công tắc và chia sẻ/sao chép', async t => {
+test('mount: lọc, trễ tìm kiếm 300ms, bỏ phản hồi cũ, thử lại lỗi, công tắc, chia sẻ và lối vào Sao chép', async t => {
   const places = samplePlaces()
   const bodyEl = makeEl('div')
   const els = new Map([
@@ -411,41 +411,13 @@ test('mount: lọc, trễ tìm kiếm 300ms, bỏ phản hồi cũ, thử lại 
     dialog: opts => {
       const dlg = makeEl('dialog')
       dlg._opts = opts
-      dlg._form = makeEl('form')
-      dlg._form.elements = {
-        sourceClass: makeEl('select'),
-        sourceChapter: makeEl('select'),
-        sourceLesson: makeEl('select'),
-        sourceSearch: makeEl('input'),
-        title: makeEl('input')
-      }
-      const sourceBox = makeEl('div')
-      const destBox = makeEl('div')
-      const copyBtn = makeEl('button')
-      const qrCanvas = makeEl('canvas')
-      const qrStatus = makeEl('p')
-      const newLessonInput = makeEl('input')
-      const createLessonBtn = makeEl('button')
-      const lessonErrEl = makeEl('span')
-      destBox.querySelector = sel => ({
-        '[name="classId"]': makeEl('select', { value: 'c-hoa-12' }),
-        '[name="chapterId"]': makeEl('select', { value: 'ch-empty' }),
-        '[name="lessonId"]': makeEl('select', { value: '' }),
-        '[data-new-lesson-name]': newLessonInput,
-        '[data-create-lesson]': createLessonBtn,
-        '[data-lesson-error]': lessonErrEl
-      })[sel] || null
       dlg.querySelector = sel => ({
-        form: dlg._form,
-        '[data-source-box]': sourceBox,
-        '[data-dest-fields]': destBox,
-        '[data-copy-link]': copyBtn,
+        '[data-copy-link]': makeEl('button'),
         '[data-share-input]': makeEl('input'),
-        '.gse-qr': qrCanvas,
-        '.gse-qr-status': qrStatus,
+        '.gse-qr': makeEl('canvas'),
+        '.gse-qr-status': makeEl('p'),
         '[data-dialog-cancel]': makeEl('button')
       })[sel] || null
-      dlg._refs = { sourceBox, destBox, copyBtn, newLessonInput, createLessonBtn, lessonErrEl }
       openDialogs.push(dlg)
       return dlg
     }
@@ -486,18 +458,8 @@ test('mount: lọc, trễ tìm kiếm 300ms, bỏ phản hồi cũ, thử lại 
 
   t.mock.method(api, 'guestAction', async (action, data) => {
     actionsCalled.push({ action, data })
-    if (action === 'save-lesson') return { id: 'l-created-1' }
-    if (action === 'copy-exam') return { id: 'ex-copied-1' }
     return { id: data.id }
   })
-
-  t.mock.method(api, 'getClasses', async () => [{ id: 'teach-1', name: 'Hóa 12 A1' }])
-  t.mock.method(api, 'getChapters', async () => [])
-  t.mock.method(api, 'getLessons', async () => [])
-  t.mock.method(api, 'getHomeworks', async () => ({
-    items: [{ id: 'hw-src-1', title: 'Đề gốc lớp A1', className: 'Hóa 12 A1' }],
-    totalPages: 1
-  }))
 
   const teardown = await exams.mount(ctx)
   await new Promise(resolve => setImmediate(resolve))
@@ -597,32 +559,14 @@ test('mount: lọc, trễ tìm kiếm 300ms, bỏ phản hồi cũ, thử lại 
   const draftShareDlg = openDialogs.at(-1)
   assert.match(draftShareDlg._opts.body, /bản nháp nên khách chưa mở được/)
 
-  // Mở hộp thoại Sao chép đề -> tạo bài học tại chỗ -> sao chép -> catalog({force:true})
+  // Sao chép đề mở trang riêng, không còn hộp thoại
+  const dialogsBefore = openDialogs.length
   bodyEl.dispatch('click', {
     target: { closest: sel => sel === '[data-act]' ? { dataset: { act: 'copy-open' }, disabled: false } : null }
   })
-  await new Promise(resolve => setImmediate(resolve))
-  const copyDlg = openDialogs.at(-1)
-  assert.equal(copyDlg._opts.title, 'Sao chép đề học sinh')
-  assert.match(copyDlg._refs.sourceBox.innerHTML, /Đề gốc lớp A1/)
-
-  // Tạo bài học tại chỗ
-  copyDlg._refs.newLessonInput.value = 'Bài mới tại chỗ'
-  copyDlg.dispatch('click', { target: { closest: sel => sel === '[data-create-lesson]' ? copyDlg._refs.createLessonBtn : null } })
-  await new Promise(resolve => setImmediate(resolve))
-  assert.ok(actionsCalled.some(x => x.action === 'save-lesson' && x.data.name === 'Bài mới tại chỗ' && x.data.chapterId === 'ch-empty'))
-
-  // Gửi form Sao chép đề
-  const beforeCatalogCalls = catalogCalls
-  await copyDlg._opts.onSubmit({
-    homeworkId: 'hw-src-1',
-    classId: 'c-hoa-12',
-    chapterId: 'ch-empty',
-    lessonId: 'l-created-1',
-    title: 'Đề sao chép mới'
-  })
-  assert.ok(actionsCalled.some(x => x.action === 'copy-exam' && x.data.homeworkId === 'hw-src-1' && x.data.lessonId === 'l-created-1'))
-  assert.equal(catalogCalls, beforeCatalogCalls + 1, 'Phải gọi ctx.catalog({force:true}) sau khi sao chép đề')
+  assert.deepEqual(navigated.at(-1), { view: 'copy' })
+  assert.equal(openDialogs.length, dialogsBefore)
+  assert.match(els.get('[data-list]').innerHTML, /href="#admin-guest-portal\?tab=exams&amp;view=exam&amp;id=ex-1/)
 
   teardown()
   controller.abort()

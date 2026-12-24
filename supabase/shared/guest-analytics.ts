@@ -5,11 +5,13 @@ type Database = ReturnType<typeof createServiceRoleClient>
 // Chỉ gọi sau khi nghiệp vụ thành công. Lỗi thống kê không được đổi kết quả
 // trả cho khách, đặc biệt là khi họ vừa được cấp một lượt thi.
 export async function recordGuestEvent(
-  db: Database, kind: 'download' | 'practice' | 'exam_start', eventId: string, documentId?: string
+  db: Database, kind: 'download' | 'practice' | 'exam_start', eventId: string,
+  { documentId, homeworkId }: { documentId?: string, homeworkId?: string } = {}
 ) {
   const task = (async () => {
     const { error } = await db.rpc('guest_record_event', {
       p_kind: kind, p_event_id: eventId, p_document_id: documentId ?? null,
+      ...(homeworkId && { p_homework_id: homeworkId }),
     })
     if (error) throw error
   })().catch(() => console.warn('[guest-analytics] Không ghi được sự kiện', kind))

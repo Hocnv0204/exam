@@ -53,6 +53,13 @@ export const urlPatch = filter => ({
 export const examLink = id =>
   `${globalThis.location?.origin || ''}${globalThis.location?.pathname || '/'}#guest-exams?id=${encodeURIComponent(id)}`
 
+/** Mở chi tiết đề, giữ bộ lọc để nút quay lại trở về đúng danh sách. */
+export function examDetailHref(id, filter = {}) {
+  const next = new URLSearchParams({ tab: 'exams', view: 'exam', id })
+  for (const [key, value] of Object.entries(urlPatch(filter))) if (value) next.set(key, value)
+  return `#admin-guest-portal?${next}`
+}
+
 export function editExamLink(item, fallbackClassId = '') {
   const params = new URLSearchParams()
   const classId = item?.classId || fallbackClassId
@@ -124,7 +131,7 @@ export function rowOf(item, places, filter) {
     attrs: { 'data-id': item.id },
     cells: [
       `<div class="gse-title">
-        <strong>${esc(item.title)}</strong>
+        <a href="${esc(examDetailHref(item.id, filter))}"><strong>${esc(item.title)}</strong></a>
         ${where ? `<span class="gsd-where">${esc(where)}</span>` : ''}
         ${item.duplicateTitle ? `<div>${chip('Trùng tên với đề khác', 'warn', 'triangle-exclamation')}</div>` : ''}
       </div>`,
@@ -173,7 +180,7 @@ export function emptyTrackHtml(place, chapter) {
   </div>`
 }
 
-/** Bộ chọn lớp/kì thi → chương → bài học đích khi sao chép đề (bắt buộc có bài học). */
+/** Bộ chọn lớp/kì thi → chương → bài học đích khi sao chép hoặc đổi vị trí đề (bắt buộc có bài học). */
 export function destinationFields(places, value = {}) {
   const { place, chapter, lesson } = findBranch(places, value)
   const w = words(place)
@@ -208,10 +215,71 @@ export function destinationFields(places, value = {}) {
   </div>`
 }
 
+/** Nối các ô chọn vị trí trong root; vẽ lại đúng cụm vừa đổi, tạo được bài học ngay tại chỗ. */
+export function bindDestination(ctx, root, getPlaces, onChange = () => {}) {
+  let creating = false
+  const read = box => Object.fromEntries(['classId', 'chapterId', 'lessonId'].map(key => [key, box.querySelector(`[name="${key}"]`)?.value || '']))
+
+  function draw(box, next, focus) {
+    const host = box.parentElement
+    const at = [...host.children].indexOf(box)
+    box.outerHTML = destinationFields(getPlaces(), next)
+    const fresh = host.children[at]
+    fresh.querySelector(`[name="${focus}"]`)?.focus({ preventScroll: true })
+    onChange(fresh, read(fresh))
+  }
+
+  async function createLesson(box) {
+    if (creating) return
+    const input = box.querySelector('[data-new-lesson-name]')
+    const btn = box.querySelector('[data-create-lesson]')
+    const errorBox = box.querySelector('[data-lesson-error]')
+    const { classId, chapterId } = read(box)
+    const { place, chapter } = findBranch(getPlaces(), { classId, chapterId })
+    const word = words(place).lesson.toLowerCase()
+    const name = input.value.trim()
+    errorBox.textContent = name ? '' : `Hãy nhập tên ${word}.`
+    if (!name) return input.focus()
+    creating = input.disabled = btn.disabled = true
+    try {
+      const { id } = await api.guestAction('save-lesson', { classId, chapterId, name }, quiet)
+      if (!ctx.alive()) return
+      chapter.lessons = [...(chapter.lessons || []), { id, name, order: (chapter.lessons?.length || 0) + 1, counts: {} }]
+      if (box.isConnected) draw(box, { classId, chapterId, lessonId: id }, 'lessonId')
+      ctx.toast(`Đã tạo ${word} ${name}.`, { tone: 'ok' })
+      ctx.catalog({ force: true }).catch(() => {})
+    } catch (error) {
+      if (ctx.alive()) errorBox.textContent = message(error)
+    } finally {
+      creating = input.disabled = btn.disabled = false
+    }
+  }
+
+  const options = { signal: ctx.signal }
+  root.addEventListener('change', event => {
+    const box = event.target.closest('[data-dest-fields]')
+    const { name } = event.target
+    if (!box) return
+    const next = read(box)
+    if (name === 'classId') draw(box, { classId: next.classId }, name)
+    else if (name === 'chapterId') draw(box, { classId: next.classId, chapterId: next.chapterId }, name)
+    else if (name === 'lessonId') onChange(box, next)
+  }, options)
+  root.addEventListener('click', event => {
+    const btn = event.target.closest('[data-create-lesson]')
+    if (btn) void createLesson(btn.closest('[data-dest-fields]'))
+  }, options)
+  root.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || !event.target.matches('[data-new-lesson-name]')) return
+    event.preventDefault()
+    void createLesson(event.target.closest('[data-dest-fields]'))
+  }, options)
+}
+
 /* ---- Màn hình ---- */
 
 export async function mount(ctx) {
-  let places = await ctx.places()
+  const places = await ctx.places()
   if (!ctx.alive()) return
   let filter = readFilter(ctx.params, places)
   let items = []
@@ -350,21 +418,6 @@ export async function mount(ctx) {
     return load()
   }
 
-  async function refreshCounts() {
-    try {
-      await ctx.catalog({ force: true })
-      places = await ctx.places()
-      if (!ctx.alive()) return
-      drawCreate()
-      drawPicker()
-    } catch { /* giữ số cũ, lần tải sau sẽ cập nhật */ }
-  }
-
-  async function reload() {
-    await refreshCounts()
-    if (ctx.alive()) await load()
-  }
-
   async function openShareDialog(item) {
     const link = examLink(item.id)
     const dialog = ctx.dialog({
@@ -414,257 +467,6 @@ export async function mount(ctx) {
     }
   }
 
-  function openCopyDialog() {
-    const startTarget = examCreateTarget(places, filter)
-    const startDest = {
-      classId: startTarget?.place?.id || '',
-      chapterId: startTarget?.chapterId || '',
-      lessonId: startTarget?.lessonId || ''
-    }
-    const dialog = ctx.dialog({
-      title: 'Sao chép đề học sinh',
-      body: `<div class="gse-copy-section">
-          <h3>1. Chọn đề nguồn (lớp đang dạy)</h3>
-          <div class="gse-source-filters">
-            <label class="gs-field"><span>Lớp nguồn</span>${select('sourceClass', 'Lớp nguồn', [['', 'Tất cả']], '', { disabled: true })}</label>
-            <label class="gs-field"><span>Chương nguồn</span>${select('sourceChapter', 'Chương nguồn', [['', 'Tất cả']], '', { disabled: true })}</label>
-            <label class="gs-field"><span>Bài học nguồn</span>${select('sourceLesson', 'Bài học nguồn', [['', 'Tất cả']], '', { disabled: true })}</label>
-          </div>
-          ${search('', 'Tìm đề nguồn…', { name: 'sourceSearch', label: 'Tìm đề nguồn' })}
-          <div class="gse-source-box" data-source-box aria-live="polite"></div>
-        </div>
-        <div class="gse-copy-section">
-          <h3>2. Lưu bản nháp vào phòng thi của khách</h3>
-          ${destinationFields(places, startDest)}
-          <label class="gs-field"><span>Tên đề mới</span>
-            <input class="gs-input" name="title" maxlength="120" required placeholder="Nhập tên đề trên site khách">
-          </label>
-        </div>`,
-      submitLabel: 'Sao chép đề',
-      onSubmit: async values => {
-        if (!values.homeworkId) throw new Error('Hãy chọn đề nguồn.')
-        const { place } = findBranch(places, { classId: values.classId })
-        const w = words(place)
-        if (!values.classId) throw new Error('Hãy chọn lớp hoặc kì thi đích.')
-        if (!values.chapterId) throw new Error(`Hãy chọn ${w.chapter.toLowerCase()} đích.`)
-        if (!values.lessonId) throw new Error(`Hãy chọn ${w.lesson.toLowerCase()} đích.`)
-        if (!values.title) throw new Error('Hãy nhập tên đề mới.')
-        await api.guestAction('copy-exam', {
-          homeworkId: values.homeworkId,
-          lessonId: values.lessonId,
-          title: values.title
-        }, quiet)
-        if (!ctx.alive()) return
-        ctx.toast('Đã sao chép đề thành bản nháp.', { tone: 'ok' })
-        void reload()
-      }
-    })
-    if (!dialog) return
-    dialog.classList?.add('gse-copy-dialog')
-
-    const form = dialog.querySelector('form')
-    const sourceBox = dialog.querySelector('[data-source-box]')
-    const sourceClass = form?.elements?.sourceClass
-    const sourceChapter = form?.elements?.sourceChapter
-    const sourceLesson = form?.elements?.sourceLesson
-    const sourceSearch = form?.elements?.sourceSearch
-    const titleInput = form?.elements?.title
-    const levels = [sourceClass, sourceChapter, sourceLesson]
-    const loaders = [
-      (sig) => api.getClasses('', { silent: true, signal: sig }),
-      (id, sig) => api.getChapters(id, { silent: true, signal: sig }),
-      (id, sig) => api.getLessons(id, { silent: true, signal: sig })
-    ]
-    const levelCtrl = [null, null, null]
-    let sourceCtrl = null
-    let revision = 0
-    let sourceTimer = 0
-    let lastAutoTitle = ''
-    let lessonBusy = false
-
-    const cleanupCopy = () => {
-      clearTimeout(sourceTimer)
-      sourceCtrl?.abort()
-      for (const c of levelCtrl) c?.abort()
-    }
-    dialog.addEventListener('close', cleanupCopy, { once: true })
-    ctx.signal?.addEventListener('abort', cleanupCopy, { once: true })
-
-    function setOptions(el, rows) {
-      if (!el) return
-      if (typeof el.replaceChildren === 'function' && typeof Option === 'function') {
-        el.replaceChildren(...rows.map(([val, text]) => new Option(text, val)))
-      } else {
-        el.innerHTML = rows.map(([val, text]) => `<option value="${esc(val)}">${esc(text)}</option>`).join('')
-      }
-    }
-
-    async function populate(index) {
-      const parent = levels[index - 1]
-      const parentId = parent?.value
-      for (let i = index; i < levels.length; i++) {
-        levelCtrl[i]?.abort()
-        if (levels[i]) {
-          levels[i].disabled = true
-          setOptions(levels[i], [['', 'Tất cả']])
-        }
-      }
-      const el = levels[index]
-      if (!el || (parent && !parentId)) return
-      const ctrl = new AbortController()
-      levelCtrl[index] = ctrl
-      setOptions(el, [['', 'Đang tải…']])
-      try {
-        const result = await loaders[index](index === 0 ? ctrl.signal : parentId, ctrl.signal)
-        if (ctrl.signal.aborted || !dialog.isConnected || !ctx.alive()) return
-        const rows = Array.isArray(result) ? result : (result?.items || [])
-        setOptions(el, [['', 'Tất cả'], ...rows.map(x => [x.id, x.name || x.title])])
-      } catch {
-        if (ctrl.signal.aborted || !dialog.isConnected || !ctx.alive()) return
-        setOptions(el, [['', 'Lỗi tải bộ lọc'], ['retry', 'Thử lại']])
-      }
-      el.disabled = false
-    }
-
-    async function loadSource(page = 1) {
-      clearTimeout(sourceTimer)
-      sourceCtrl?.abort()
-      const ctrl = new AbortController()
-      sourceCtrl = ctrl
-      const id = ++revision
-      if (titleInput && titleInput.value.trim() === lastAutoTitle) {
-        titleInput.value = ''
-        lastAutoTitle = ''
-      }
-      if (sourceBox) sourceBox.innerHTML = '<p class="gs-loading-text">Đang tải đề nguồn…</p>'
-      try {
-        const result = await api.getHomeworks({
-          classId: sourceClass?.value || '',
-          chapterId: sourceChapter?.value || '',
-          lessonId: sourceLesson?.value || '',
-          search: sourceSearch?.value?.trim() || '',
-          page,
-          pageSize: 10
-        }, '', '', { silent: true, signal: ctrl.signal })
-        if (id !== revision || ctrl.signal.aborted || !dialog.isConnected || !ctx.alive()) return
-        const rows = Array.isArray(result) ? result : (result?.items || [])
-        const last = Math.max(1, Number(result?.totalPages) || 1)
-        const entries = [
-          ['', rows.length ? 'Chọn đề nguồn' : 'Không có đề phù hợp'],
-          ...rows.map(x => [x.id, [x.title, x.className].filter(Boolean).join(' · ')])
-        ]
-        sourceBox.innerHTML = `<label class="gs-field"><span>Đề nguồn</span>${select('homeworkId', 'Đề nguồn', entries, '', { required: true })}</label>
-          ${last > 1 ? `<div class="gse-source-pager">
-            <span>Trang ${number(page)} / ${number(last)}</span>
-            <div class="gse-source-pager-btns">
-              ${button({ label: 'Trước', icon: 'chevron-left', act: 'src-prev', disabled: page <= 1, attrs: { 'data-page': page - 1 } })}
-              ${button({ label: 'Sau', icon: 'chevron-right', act: 'src-next', disabled: page >= last, attrs: { 'data-page': page + 1 } })}
-            </div>
-          </div>` : ''}`
-        sourceBox.querySelector('[name="homeworkId"]')?.addEventListener('change', e => {
-          const picked = rows.find(x => String(x.id) === String(e.target.value))
-          if (titleInput && picked?.title && (!titleInput.value.trim() || titleInput.value.trim() === lastAutoTitle)) {
-            titleInput.value = lastAutoTitle = picked.title.trim().slice(0, 120).trim()
-          }
-        })
-      } catch (error) {
-        if (id !== revision || ctrl.signal.aborted || !dialog.isConnected || !ctx.alive()) return
-        sourceBox.innerHTML = `<div class="gse-source-error"><span>${esc(message(error))}</span>
-          ${button({ label: 'Thử lại', icon: 'rotate-right', act: 'src-retry' })}</div>`
-      }
-    }
-
-    levels.forEach((el, index) => {
-      el?.addEventListener('change', () => {
-        const retry = el.value === 'retry'
-        void populate(retry ? index : index + 1)
-        if (!retry) void loadSource(1)
-      })
-    })
-    sourceSearch?.addEventListener('input', () => {
-      revision++
-      clearTimeout(sourceTimer)
-      if (sourceBox) sourceBox.innerHTML = '<p class="gs-loading-text">Đang tìm…</p>'
-      sourceTimer = setTimeout(() => { if (dialog.isConnected && ctx.alive()) void loadSource(1) }, 300)
-    })
-    sourceBox?.addEventListener('click', event => {
-      const btn = event.target.closest('[data-act]')
-      if (!btn || btn.disabled) return
-      if (btn.dataset.act === 'src-retry') void loadSource(1)
-      else if (btn.dataset.act === 'src-prev' || btn.dataset.act === 'src-next') {
-        void loadSource(Math.max(1, Number(btn.dataset.page) || 1))
-      }
-    })
-
-    // Đích đến: lớp hoặc kì thi -> chương -> bài học (tạo bài tại chỗ khi chương chưa có bài)
-    function renderDest(nextDest, focusSelector = '') {
-      const box = dialog.querySelector('[data-dest-fields]')
-      if (!box) return
-      box.outerHTML = destinationFields(places, nextDest)
-      if (focusSelector) dialog.querySelector(`[data-dest-fields] ${focusSelector}`)?.focus()
-    }
-
-    async function handleCreateLesson() {
-      if (lessonBusy) return
-      const box = dialog.querySelector('[data-dest-fields]')
-      const nameInput = box?.querySelector('[data-new-lesson-name]')
-      const createBtn = box?.querySelector('[data-create-lesson]')
-      const errEl = box?.querySelector('[data-lesson-error]')
-      const classId = box?.querySelector('[name="classId"]')?.value || ''
-      const chapterId = box?.querySelector('[name="chapterId"]')?.value || ''
-      const { place, chapter } = findBranch(places, { classId, chapterId })
-      const w = words(place)
-      const name = nameInput?.value?.trim() || ''
-      if (!name) {
-        if (errEl) errEl.textContent = `Hãy nhập tên ${w.lesson.toLowerCase()}.`
-        nameInput?.focus()
-        return
-      }
-      lessonBusy = true
-      if (nameInput) nameInput.disabled = true
-      if (createBtn) createBtn.disabled = true
-      if (errEl) errEl.textContent = ''
-      try {
-        const res = await api.guestAction('save-lesson', { classId, chapterId, name }, quiet)
-        if (!dialog.isConnected || !ctx.alive()) return
-        const createdId = res?.id
-        if (chapter && createdId) {
-          chapter.lessons = [...(chapter.lessons || []), { id: createdId, name, order: (chapter.lessons?.length || 0) + 1, counts: {} }]
-        }
-        renderDest({ classId, chapterId, lessonId: createdId }, '[name="lessonId"]')
-        ctx.toast(`Đã tạo ${w.lesson.toLowerCase()} ${name}.`, { tone: 'ok' })
-        void refreshCounts()
-      } catch (error) {
-        if (dialog.isConnected && ctx.alive() && errEl) errEl.textContent = message(error)
-      } finally {
-        lessonBusy = false
-        if (nameInput && nameInput.isConnected) nameInput.disabled = false
-        if (createBtn && createBtn.isConnected) createBtn.disabled = false
-      }
-    }
-
-    dialog.addEventListener('change', event => {
-      const box = event.target.closest?.('[data-dest-fields]')
-      const name = event.target.name
-      if (!box || !['classId', 'chapterId'].includes(name)) return
-      const next = { classId: box.querySelector('[name="classId"]')?.value || '' }
-      if (name === 'chapterId') next.chapterId = event.target.value
-      renderDest(next, `[name="${name}"]`)
-    })
-    dialog.addEventListener('click', event => {
-      if (event.target.closest('[data-create-lesson]')) void handleCreateLesson()
-    })
-    dialog.addEventListener('keydown', event => {
-      if (event.key === 'Enter' && event.target.matches?.('[data-new-lesson-name]')) {
-        event.preventDefault()
-        void handleCreateLesson()
-      }
-    })
-
-    void populate(0)
-    void loadSource(1)
-  }
-
   const clear = () => {
     clearTimeout(searchTimer)
     $('.gs-search-input').value = ''
@@ -684,7 +486,7 @@ export async function mount(ctx) {
       await apply({ page: Number(btn.dataset.page) })
       if (ctx.alive()) $('.gse-bar')?.scrollIntoView({ block: 'nearest' })
     },
-    'copy-open': () => openCopyDialog(),
+    'copy-open': () => ctx.go({ view: 'copy' }),
     share: btn => {
       const item = itemOf(btn)
       if (item) void openShareDialog(item)

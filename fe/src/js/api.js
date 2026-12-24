@@ -502,7 +502,7 @@ export const api = {
   createStudent: (data) => classMutation('create-student', { method: 'POST', body: JSON.stringify(data) }),
   updateStudent: (data) => classMutation('create-student', { method: 'PUT', body: JSON.stringify(data) }),
   addStudentBalance: (studentId, amount) => request('create-student?action=add-balance', { method: 'POST', body: JSON.stringify({ studentId, amount }) }),
-  resetPassword: (data) => request('reset-password', { method: 'POST', body: JSON.stringify(data) }),
+  resetPassword: (data, options = {}) => request('reset-password', { ...options, method: 'POST', body: JSON.stringify(data) }),
   createClass: (data) => classMutation('create-class', { method: 'POST', body: JSON.stringify(data) }),
   updateClass: (data) => classMutation('create-class?action=update', { method: 'PUT', body: JSON.stringify(data) }),
   // Trang giới thiệu (spec 005): bật lớp hiện công khai + lịch học + sĩ số tối đa (ADMIN).
@@ -644,7 +644,7 @@ export const api = {
   createHomework: (data) => request('create-homework', { method: 'POST', body: JSON.stringify(data) }),
   assignHomeworkToClass: (data) => request('create-homework?action=assign-to-class', { method: 'POST', body: JSON.stringify(data) }),
   updateHomework: (data) => request('create-homework', { method: 'PUT', body: JSON.stringify(data) }),
-  deleteHomework: (homeworkId) => request(`create-homework?homeworkId=${homeworkId}`, { method: 'DELETE' }),
+  deleteHomework: (homeworkId, options = {}) => request(`create-homework?homeworkId=${homeworkId}`, { ...options, method: 'DELETE' }),
   getHomeworks: (lessonIdOrQuery = '', classId = '', extraParams = '', options = {}) => {
     let query = ''
     if (lessonIdOrQuery && typeof lessonIdOrQuery === 'object') {
@@ -821,7 +821,7 @@ export const api = {
   getDraft: (homeworkId) => request(`homework-detail?action=get-draft&homeworkId=${homeworkId}`, { method: 'GET', silent: true }),
   deleteDraft: (homeworkId) => request(`homework-detail?action=delete-draft&homeworkId=${homeworkId}`, { method: 'DELETE', silent: true }),
   deleteStudent: (studentId) => request(`create-student?studentId=${studentId}`, { method: 'DELETE' }),
-  setUserLock: (userId, locked) => request('user-activity?action=set-lock', { method: 'POST', body: JSON.stringify({ userId, locked }) }),
+  setUserLock: (userId, locked, options = {}) => request('user-activity?action=set-lock', { ...options, method: 'POST', body: JSON.stringify({ userId, locked }) }),
   logActivity: (data, options = {}) => request('user-activity', { method: 'POST', body: JSON.stringify(data), silent: true, ...options }),
   getUserActivity: (params = {}) => {
     const sp = new URLSearchParams()

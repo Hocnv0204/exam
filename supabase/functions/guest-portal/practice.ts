@@ -98,6 +98,6 @@ export async function practice(db: any, actor: string | null, body: any, address
     if (error && !daily) return errorResponse('Lượt này đã được chấm.',409)
     firstToday = daily && !error
   }
-  await recordGuestEvent(db, 'practice', ticket.id)
+  await recordGuestEvent(db, 'practice', ticket.id, daily ? {} : { homeworkId: body.homeworkId })
   return jsonResponse({ ...summary, feedback, firstToday })
 }

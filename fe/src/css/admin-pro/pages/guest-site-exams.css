@@ -122,6 +122,16 @@ html[data-admin-ui="pro"] #guest-site .gse-title strong {
   line-height: 1.4;
 }
 
+html[data-admin-ui="pro"] #guest-site .gse-title a {
+  color: var(--ap-ink);
+  text-decoration: none;
+}
+
+html[data-admin-ui="pro"] #guest-site .gse-title a:hover {
+  color: var(--ap-accent);
+  text-decoration: underline;
+}
+
 html[data-admin-ui="pro"] #guest-site .gse-stack {
   display: grid;
   gap: 2px;
@@ -198,7 +208,7 @@ html[data-admin-ui="pro"] #guest-site .gse-part-meta {
   gap: 8px;
 }
 
-/* Hộp thoại chia sẻ & sao chép */
+/* Hộp thoại chia sẻ */
 html[data-admin-ui="pro"] #guest-site .gse-share-title {
   color: var(--ap-ink);
 }
@@ -254,63 +264,6 @@ html[data-admin-ui="pro"] #guest-site .gse-share-url {
 html[data-admin-ui="pro"] #guest-site .gse-share-url .gs-field {
   flex: 1 1 220px;
   min-width: 0;
-}
-
-html[data-admin-ui="pro"] #guest-site .gse-copy-dialog {
-  width: min(640px, calc(100vw - 24px));
-}
-
-html[data-admin-ui="pro"] #guest-site .gse-copy-section {
-  display: grid;
-  gap: 10px;
-}
-
-html[data-admin-ui="pro"] #guest-site .gse-copy-section h3 {
-  margin: 0;
-  font-family: var(--ap-font-heading);
-  font-size: 16px;
-  font-weight: 800;
-  color: var(--ap-ink);
-}
-
-html[data-admin-ui="pro"] #guest-site .gse-source-filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-  gap: 8px;
-}
-
-html[data-admin-ui="pro"] #guest-site .gse-source-filters .gs-select {
-  width: 100%;
-}
-
-html[data-admin-ui="pro"] #guest-site .gse-source-box {
-  display: grid;
-  gap: 8px;
-}
-
-html[data-admin-ui="pro"] #guest-site .gse-source-pager {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ap-muted);
-}
-
-html[data-admin-ui="pro"] #guest-site .gse-source-pager-btns {
-  display: flex;
-  gap: 6px;
-}
-
-html[data-admin-ui="pro"] #guest-site .gse-source-error {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  color: var(--ap-danger);
-  font-size: 13.5px;
-  font-weight: 700;
 }
 
 html[data-admin-ui="pro"] #guest-site .gse-inline-lesson {

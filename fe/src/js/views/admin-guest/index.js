@@ -4,7 +4,6 @@ import { renderSidebar, bindSidebarEvents } from '../../components/sidebar.js'
 import { renderNavbar } from '../../components/navbar.js'
 import { buildPlaces } from '../../utils/guest-catalog.js'
 import { escapeHtml as esc } from '../../utils/curriculum-search.js'
-import { renderClassicGuestPortalBody, bindClassicGuestPortalEvents } from '../admin-guest-portal.js'
 import { icon, loading, failure, createToaster, confirmDialog, openDialog, message } from './ui.js'
 
 if (typeof document !== 'undefined' && document.head) {
@@ -12,6 +11,7 @@ if (typeof document !== 'undefined' && document.head) {
 }
 
 export const TABS = [
+  { id: 'overview', label: 'Tổng quan', icon: 'house', subtitle: 'Hoạt động của khách, việc cần xử lý và độ phủ nội dung.' },
   { id: 'documents', label: 'Tài liệu', icon: 'file-lines', subtitle: 'PDF công khai, khách tải được mà không cần đăng nhập.' },
   { id: 'exams', label: 'Phòng thi', icon: 'file-pen', subtitle: 'Đề dành riêng cho khách, tách khỏi lớp đang dạy.' },
   { id: 'catalog', label: 'Mục lục', icon: 'folder', subtitle: 'Dùng chung cho tài liệu và phòng thi.' },
@@ -19,7 +19,8 @@ export const TABS = [
   { id: 'accounts', label: 'Tài khoản khách', icon: 'users', subtitle: 'Tạo tài khoản để khách đăng nhập và làm bài thi.' }
 ]
 
-const LEGACY_TABS = new Set(['results', 'accounts'])
+// Màn con mở từ một tab: ?tab=exams&view=exam&id=…
+const SUBVIEWS = { documents: ['upload'], exams: ['copy', 'exam'], accounts: ['account'] }
 
 let globScreens = null
 try {
@@ -42,10 +43,16 @@ const loadScreen = name => {
 }
 
 export const screens = {
+  overview: () => loadScreen('overview'),
   documents: () => loadScreen('documents'),
   upload: () => loadScreen('upload'),
   exams: () => loadScreen('exams'),
-  catalog: () => loadScreen('catalog')
+  copy: () => loadScreen('copy-exams'),
+  exam: () => loadScreen('exam-detail'),
+  catalog: () => loadScreen('catalog'),
+  results: () => loadScreen('results'),
+  accounts: () => loadScreen('accounts'),
+  account: () => loadScreen('account-detail')
 }
 
 export function resolveGuestSiteRoute(hash = globalThis.window?.location?.hash || '') {
@@ -53,7 +60,7 @@ export function resolveGuestSiteRoute(hash = globalThis.window?.location?.hash |
   const params = new URLSearchParams(query)
   const rawTab = params.get('tab')
   const tab = TABS.find(t => t.id === rawTab) || TABS[0]
-  const view = tab.id === 'documents' && params.get('view') === 'upload' ? 'upload' : tab.id
+  const view = SUBVIEWS[tab.id]?.includes(params.get('view')) ? params.get('view') : tab.id
   return { tab, view, params }
 }
 
@@ -125,10 +132,11 @@ export function bindGuestSiteEvents({ screenLoaders = screens } = {}) {
   activeCleanup = cleanup
   window.addEventListener?.('hashchange', cleanup, { signal })
 
-  const setHead = ({ title = '', subtitle = '', actions = '' } = {}) => {
+  const setHead = ({ title = '', subtitle = '', actions = '', back } = {}) => {
     if (!head || !alive()) return
     head.hidden = false
     head.innerHTML = `<div class="gs-head-copy">
+      ${back ? `<a class="gs-back" href="${esc(back.href)}">${icon('chevron-left')}<span>${esc(back.label)}</span></a>` : ''}
       <h1>${esc(title)}</h1>
       ${subtitle ? `<p class="gs-subtitle">${esc(subtitle)}</p>` : ''}
     </div>
@@ -160,7 +168,7 @@ export function bindGuestSiteEvents({ screenLoaders = screens } = {}) {
       return
     }
     const hasTab = patch && Object.hasOwn(patch, 'tab')
-    const targetTab = hasTab ? (patch.tab || 'documents') : tab.id
+    const targetTab = hasTab ? (patch.tab || TABS[0].id) : tab.id
     const switchingTab = hasTab && targetTab !== tab.id
     const next = switchingTab ? new URLSearchParams() : new URLSearchParams(params)
     next.set('tab', targetTab)
@@ -187,6 +195,14 @@ export function bindGuestSiteEvents({ screenLoaders = screens } = {}) {
 
   const places = async () => buildPlaces(await catalog())
 
+  /** Địa chỉ quay lại danh sách của tab, giữ nguyên bộ lọc đang chọn. */
+  const listHref = () => {
+    const next = new URLSearchParams(params)
+    for (const key of ['view', 'id']) next.delete(key)
+    next.set('tab', tab.id)
+    return `#admin-guest-portal?${next}`
+  }
+
   const ctx = {
     head,
     body,
@@ -196,23 +212,12 @@ export function bindGuestSiteEvents({ screenLoaders = screens } = {}) {
     setHead,
     updateParams,
     go,
+    listHref,
     catalog,
     places,
     toast: (msg, options) => toaster.show(msg, options),
     confirm: options => confirmDialog(options),
     dialog: options => openDialog(options)
-  }
-
-  if (LEGACY_TABS.has(tab.id)) {
-    if (head) {
-      head.hidden = true
-      head.innerHTML = ''
-    }
-    if (body) {
-      body.innerHTML = `<div class="gs-legacy">${renderClassicGuestPortalBody()}</div>`
-      bindClassicGuestPortalEvents({ skipSidebar: true })
-    }
-    return cleanup
   }
 
   // Chỉ khi chính khung không dựng được màn; lỗi tải dữ liệu do từng màn tự xử lý.

@@ -116,6 +116,17 @@ html[data-admin-ui="pro"] #guest-site .gs-head h1 {
   line-height: 1.15;
 }
 
+html[data-admin-ui="pro"] #guest-site .gs-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--ap-accent);
+  font-size: 14.5px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
 html[data-admin-ui="pro"] #guest-site .gs-subtitle {
   margin: 4px 0 0;
   color: var(--ap-muted);
@@ -913,11 +924,6 @@ html[data-admin-ui="pro"] #guest-site .gs-sheet-chips {
 
 html[data-admin-ui="pro"] #guest-site .gs-sheet-apply {
   width: 100%;
-}
-
-/* Nội dung cũ (Kết quả thi, Tài khoản khách) đặt gọn dưới thanh tab mới */
-html[data-admin-ui="pro"] #guest-site .gs-legacy {
-  min-width: 0;
 }
 
 /* Responsive <= 720px */

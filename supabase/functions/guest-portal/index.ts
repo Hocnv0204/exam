@@ -2,9 +2,9 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { handleCors, jsonResponse, errorResponse } from '../../shared/response-helper.ts'
 import { requireAuth, type AuthenticatedUser } from '../../shared/auth-middleware.ts'
 import { createServiceRoleClient } from '../../shared/supabase-client.ts'
-import { documentPatches, orderedIds, pageFilters, pdfKey, titleList, uuid } from './logic.ts'
+import { copyItems, documentPatches, EXPORT_LIMIT, orderedIds, pageFilters, pdfKey, titleList, uuid } from './logic.ts'
 import { createStudentSchema } from '../../shared/validators.ts'
-import { practice } from './practice.ts'
+import { practice, publicPrompt } from './practice.ts'
 import { visitRateKey, recordGuestEvent } from '../../shared/guest-analytics.ts'
 
 const invalid = () => errorResponse('Thông tin không hợp lệ.', 400)
@@ -13,6 +13,7 @@ const forbidden = () => errorResponse('Không có quyền truy cập.', 403)
 const failed = () => errorResponse('Không thể xử lý yêu cầu. Vui lòng thử lại.', 500)
 const text = (v: unknown) => typeof v === 'string' && v.trim().length <= 120 ? v.trim() : ''
 
+const noStore = { 'Cache-Control': 'no-store' }
 const conflict = (message: string) => errorResponse(message, 409)
 // Chỉ báo "còn nội dung" khi DB thật sự chặn vì lý do đó; sự cố khác trả 500 để người dùng thử lại.
 const notEmpty = (error: any) => error?.code === '23503' || /Protected system class|not empty/.test(error?.message || '')
@@ -44,9 +45,18 @@ serve(async req => {
         const period = params.get('period') || ''
         if (!['today', '7d', '30d', 'all'].includes(period)) return invalid()
         const { data, error } = await db.rpc('guest_analytics', { p_period: period })
-        return error ? failed() : jsonResponse(data, 200, { 'Cache-Control': 'no-store' })
+        return error ? failed() : jsonResponse(data, 200, noStore)
       }
       if (resource === 'catalog') return jsonResponse(await catalog(db, admin))
+      if (['account-detail', 'exam-detail'].includes(resource)) {
+        if (!admin) return forbidden()
+        if (!uuid(params.get('id'))) return invalid()
+        const { data, error } = await db.rpc(resource === 'exam-detail' ? 'guest_exam_detail' : 'guest_account_detail', { p_id: params.get('id') })
+        if (error) return failed()
+        if (!data) return missing()
+        if (data.hardest) data.hardest = data.hardest.map(({ prompt, content, ...q }: any) => ({ ...q, text: publicPrompt(prompt, { content }).text.slice(0, 300) }))
+        return jsonResponse(data, 200, noStore)
+      }
       if (resource === 'learning') {
         if (!user?.isGuest) return forbidden()
         const filter = pageFilters(params)
@@ -67,10 +77,17 @@ serve(async req => {
         }
         return jsonResponse({ items, more:data.length>items.length })
       }
-      if (!['documents','exams','results','accounts'].includes(resource)) return invalid()
-      if (resource === 'accounts' && !admin || resource === 'results' && !admin && !user?.isGuest) return forbidden()
+      const exporting = resource === 'results-export'
+      if (!exporting && !['documents','exams','results','accounts'].includes(resource)) return invalid()
+      if ((exporting || resource === 'accounts') && !admin || resource === 'results' && !admin && !user?.isGuest) return forbidden()
       const filter = pageFilters(params, admin)
       if (!filter) return invalid()
+      if (admin && resource !== 'documents' && resource !== 'exams') {
+        const { data, error } = await db.rpc(resource === 'accounts' ? 'guest_accounts' : 'guest_results', {
+          p_filter: exporting ? { ...filter, page: 1, limit: EXPORT_LIMIT } : filter,
+        })
+        return error ? failed() : jsonResponse(data, 200, noStore)
+      }
       const { data, error } = await db.rpc('guest_page', {
         p_resource: resource, p_actor: user?.isGuest ? user.id : null, p_admin: admin, p_filter: filter,
       })
@@ -125,7 +142,7 @@ serve(async req => {
       const { data, error } = await db.rpc('guest_download', { p_id: id })
       if (error) return failed()
       if (!data) return missing()
-      if (!user || user.isGuest) await recordGuestEvent(db, 'download', b.requestId ?? crypto.randomUUID(), id)
+      if (!user || user.isGuest) await recordGuestEvent(db, 'download', b.requestId ?? crypto.randomUUID(), { documentId: id })
       return jsonResponse({ url: data })
     }
     if (user?.role !== 'ADMIN') return forbidden()
@@ -152,6 +169,28 @@ serve(async req => {
         p_source: b.homeworkId, p_lesson: b.lessonId, p_title: text(b.title),
       })
       return error ? invalid() : jsonResponse({ id: data })
+    }
+    if (action === 'copy-exams' && typeof b.open === 'boolean') {
+      const items = copyItems(b.items)
+      if (!items) return invalid()
+      // Mỗi đề một giao dịch: đề lỗi không ảnh hưởng đề khác và thử lại riêng được.
+      const results = []
+      for (const it of items) {
+        const { data, error } = await db.rpc('guest_copy_exam', { p_source: it.homeworkId, p_lesson: it.lessonId, p_title: it.title })
+        if (error) {
+          results.push({ homeworkId: it.homeworkId, error: /Invalid exam/.test(error.message || '')
+            ? 'Đề nguồn chưa có câu hỏi hoặc bài học đích không còn.' : 'Chưa sao chép được đề này. Hãy thử lại.' })
+          continue
+        }
+        const opened = b.open && !(await db.from('homeworks').update({ is_published: true }).eq('id', data)).error
+        results.push({ homeworkId: it.homeworkId, id: data, live: opened })
+      }
+      return jsonResponse({ results })
+    }
+    if (action === 'move-exam' && id && uuid(b.lessonId)) {
+      const { data, error } = await db.rpc('guest_move_exam', { p_id: id, p_lesson: b.lessonId })
+      if (error) return /INVALID_LESSON/.test(error.message || '') ? conflict('Bài học đích không còn. Hãy tải lại rồi chọn lại.') : failed()
+      return data ? jsonResponse({ id }) : missing()
     }
     if (action === 'update-documents') {
       const items = documentPatches(b.items)

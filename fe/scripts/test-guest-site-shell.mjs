@@ -69,7 +69,9 @@ const {
 const {
   renderGuestSiteView,
   bindGuestSiteEvents,
-  resolveGuestSiteRoute
+  resolveGuestSiteRoute,
+  screens,
+  TABS
 } = await import('../src/js/views/admin-guest/index.js')
 
 const scriptDir = dirname(fileURLToPath(import.meta.url))
@@ -418,16 +420,16 @@ test('classic render y hệt phiên bản trước khi tắt ADMIN Pro', () => {
   assert.doesNotMatch(actual, /id="guest-site"/)
 })
 
-test('shell Site khách: xử lý tab, tab lạ -> documents, view=upload, và mount/cleanup', async () => {
+test('shell Site khách: xử lý tab, tab lạ -> overview, màn con chỉ mở dưới đúng tab', async () => {
   useAdmin('mochi')
 
-  // Tab lạ -> documents
+  // Tab lạ -> overview
   window.location.hash = '#admin-guest-portal?tab=la-hoac-cu'
-  assert.equal(resolveGuestSiteRoute().tab.id, 'documents')
-  assert.equal(resolveGuestSiteRoute().view, 'documents')
+  assert.equal(resolveGuestSiteRoute().tab.id, 'overview')
+  assert.equal(resolveGuestSiteRoute().view, 'overview')
   const htmlUnknown = renderAdminGuestPortalView()
-  assert.match(htmlUnknown, /id="guest-site" data-tab="documents" data-view="documents"/)
-  assert.match(htmlUnknown, /href="#admin-guest-portal\?tab=documents" aria-current="page"/)
+  assert.match(htmlUnknown, /id="guest-site" data-tab="overview" data-view="overview"/)
+  assert.match(htmlUnknown, /href="#admin-guest-portal\?tab=overview" aria-current="page"/)
 
   // view=upload chỉ hoạt động dưới documents
   window.location.hash = '#admin-guest-portal?tab=documents&view=upload'
@@ -438,6 +440,18 @@ test('shell Site khách: xử lý tab, tab lạ -> documents, view=upload, và m
 
   window.location.hash = '#admin-guest-portal?tab=exams&view=upload'
   assert.equal(resolveGuestSiteRoute().view, 'exams')
+
+  for (const [tab, view] of [['exams', 'exam'], ['exams', 'copy'], ['accounts', 'account']]) {
+    assert.equal(resolveGuestSiteRoute(`#admin-guest-portal?tab=${tab}&view=${view}&id=x`).view, view)
+    assert.equal(resolveGuestSiteRoute(`#admin-guest-portal?tab=results&view=${view}`).view, 'results')
+  }
+})
+
+test('mọi tab và màn con đều có hàm mount', async () => {
+  for (const [name, load] of Object.entries(screens)) {
+    assert.equal(typeof (await load()).mount, 'function', name)
+  }
+  for (const tab of TABS) assert.ok(screens[tab.id], tab.id)
 })
 
 test('ctx: updateParams không gây hashchange, catalog cache, double-bind và dọn dẹp khi rời màn', async t => {
@@ -523,57 +537,21 @@ test('ctx: updateParams không gây hashchange, catalog cache, double-bind và d
   assert.equal(cleanedUp, 1)
 })
 
-test('tab cũ (results/accounts) dùng lại nội dung admin-guest-portal dưới thanh tab mới', async t => {
+test('ctx.listHref bỏ view và id nhưng giữ bộ lọc; setHead có nút quay lại', async t => {
   useAdmin('mochi')
-  window.location.hash = '#admin-guest-portal?tab=accounts'
+  window.location.hash = '#admin-guest-portal?tab=exams&view=exam&id=e1&status=live&page=2'
   windowListeners.clear()
-
-  const head = createFakeElement('header')
-  const body = createFakeElement('div')
-  const toaster = createFakeElement('div')
+  const parts = { '[data-gs-head]': createFakeElement('header'), '[data-gs-body]': createFakeElement('div'), '[data-gs-toaster]': createFakeElement('div') }
   const root = createFakeElement('div')
-  root.id = 'guest-site'
-
-  const legacyHeader = createFakeElement('header')
-  const legacyFilters = createFakeElement('div')
-  const legacyList = createFakeElement('div')
-  const legacyNotice = createFakeElement('div')
-  const legacyDialog = createFakeElement('dialog')
-  const legacyRoot = createFakeElement('div')
-  legacyRoot.id = 'admin-guest-portal'
-  legacyRoot.querySelector = sel => ({
-    header: legacyHeader,
-    '.gp-filters': legacyFilters,
-    '.gp-list': legacyList,
-    '.gp-notice': legacyNotice,
-    dialog: legacyDialog
-  })[sel] || null
-
-  root.querySelector = sel => ({
-    '[data-gs-head]': head,
-    '[data-gs-body]': body,
-    '[data-gs-toaster]': toaster,
-    '.gs-tab[aria-current="page"]': null
-  })[sel] || null
-
-  t.mock.method(document, 'getElementById', id => {
-    if (id === 'guest-site') return root
-    if (id === 'admin-guest-portal') return legacyRoot
-    return null
-  })
-
-  let requestedTab = null
-  t.mock.method(api, 'guestList', async resource => {
-    requestedTab = resource
-    return { items: [], total: 0 }
-  })
-
-  const cleanup = bindGuestSiteEvents()
+  root.querySelector = sel => parts[sel] || null
+  t.mock.method(document, 'getElementById', id => (id === 'guest-site' ? root : null))
+  let ctx = null
+  const cleanup = bindGuestSiteEvents({ screenLoaders: { exam: async () => ({ mount(c) { ctx = c } }) } })
   await new Promise(resolve => setImmediate(resolve))
-
-  assert.equal(head.hidden, true)
-  assert.match(body.innerHTML, /<div class="gs-legacy"><div id="admin-guest-portal">/)
-  assert.equal(requestedTab, 'accounts')
+  assert.equal(ctx.listHref(), '#admin-guest-portal?tab=exams&status=live&page=2')
+  ctx.setHead({ title: 'Đề', back: { label: 'Phòng <thi>', href: ctx.listHref() } })
+  assert.match(parts['[data-gs-head]'].innerHTML, /class="gs-back" href="#admin-guest-portal\?tab=exams&amp;status=live&amp;page=2"/)
+  assert.match(parts['[data-gs-head]'].innerHTML, /Phòng &lt;thi&gt;/)
   cleanup?.()
 })
 

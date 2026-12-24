@@ -100,11 +100,11 @@ function itemRow(tab, item, course, index) {
   </article>`
 }
 
-export function bindClassicGuestPortalEvents({ skipSidebar = false } = {}) {
+export function bindClassicGuestPortalEvents() {
   const root = document.getElementById('admin-guest-portal')
   if (!root || state.user?.role !== 'ADMIN' || root.dataset.bound) return
   root.dataset.bound = 'true'
-  if (!skipSidebar) bindSidebarEvents()
+  bindSidebarEvents()
   const $ = selector => root.querySelector(selector)
   const filters = $('.gp-filters')
   const list = $('.gp-list')

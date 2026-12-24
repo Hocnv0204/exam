@@ -37,13 +37,13 @@ Theo [kế hoạch](plan.md). Chỉ đánh dấu sau khi Claude đã review và 
 
 ## Đợt 2 — Theo dõi
 
-- [ ] T20 Migration C và `test-guest-insights-db.mjs`: `buckets`, tóm tắt kết quả, tài khoản, chi tiết. Đối chiếu bằng phép tính JS độc lập, gồm mốc nửa đêm Việt Nam. Review chéo.
-- [ ] T21 `guest-portal`, `shared/guest-analytics.ts`, `practice.ts`: hợp đồng API đợt 2, ghi mã đề khi luyện. Xong T20.
-- [ ] T22 [P] `overview.js`: màn 01, 13, 16; bấm vào số mở danh sách đã lọc (SC-006). (US7)
-- [ ] T23 [P] `results.js`: màn 05, xuất CSV an toàn. (US8)
-- [ ] T24 [P] `accounts.js`, `account-detail.js`: màn 06, 09, 15; gợi ý tài khoản, tin nhắn, đặt lại mật khẩu, khóa. (US9)
-- [ ] T25 [P] `exam-detail.js`: màn 08; đổi vị trí, QR, xóa có xác nhận. (US10)
-- [ ] T26 [P] `copy-exams.js`: màn 11, báo lỗi từng đề. (US11)
+- [x] T20 Migration C và `test-guest-insights-db.mjs`: `buckets`, tóm tắt kết quả, tài khoản, chi tiết. Đối chiếu bằng phép tính JS độc lập, gồm mốc nửa đêm Việt Nam. Review chéo.
+- [x] T21 `guest-portal`, `shared/guest-analytics.ts`, `practice.ts`: hợp đồng API đợt 2, ghi mã đề khi luyện. Xong T20.
+- [x] T22 [P] `overview.js`: màn 01, 13, 16; bấm vào số mở danh sách đã lọc (SC-006). (US7)
+- [x] T23 [P] `results.js`: màn 05, xuất CSV an toàn. (US8)
+- [x] T24 [P] `accounts.js`, `account-detail.js`: màn 06, 09, 15; gợi ý tài khoản, tin nhắn, đặt lại mật khẩu, khóa. (US9)
+- [x] T25 [P] `exam-detail.js`: màn 08; đổi vị trí, QR, xóa có xác nhận. (US10)
+- [x] T26 [P] `copy-exams.js`: màn 11, báo lỗi từng đề. (US11)
 - [ ] T27 Kiểm tra tổng như T17 → **dừng xin phép** → phát hành.
 
 ## Đợt 3 — Trang giới thiệu

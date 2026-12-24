@@ -1,4 +1,4 @@
-# Hợp đồng `guest-portal` — đợt 1
+# Hợp đồng `guest-portal`
 
 FE gọi qua `api.guestList(resource, params, options)` và `api.guestAction(action, data, options)` trong `fe/src/js/api.js`; cả hai trả thẳng `data`. Lỗi là `Error` có `message` tiếng Việt và `status`. QT = cần ADMIN, FE gửi `admin: true` khi đọc.
 
@@ -42,3 +42,25 @@ Trả `{ items, total, page, limit }`. Tham số chung: `page`, `limit` (5, 10, 
 | `save-chapter`, `save-lesson` | `{ id?, classId, chapterId?, name }` | `{ id }`. Phần thi mới tự có chủ đề "Đề thi thử" |
 | `delete-chapter`, `delete-lesson` | `{ id }` | 409 nếu còn nội dung, kể cả bản nháp. Phần thi chỉ còn chủ đề rỗng thì xóa được |
 | `copy-exam` | `{ homeworkId, lessonId, title }` | `{ id }`, bản nháp |
+
+# Đợt 2 — Số liệu, tài khoản, chi tiết
+
+Mọi mục dưới đây cần ADMIN. Điểm `mark`, `average`, `best` theo thang 10, làm tròn 2 chữ số, `null` khi chưa có bài. Kỳ `today | 7d | 30d | all` tính theo ngày Việt Nam.
+
+## Đọc: `guestList(resource, { admin: true, … })`
+
+- `analytics` (`period`): như cũ, thêm `bucketUnit: 'hour' | 'day' | 'week'` và `buckets: [{ start, visits }]`, có đủ mốc bằng 0.
+- `results`: lọc `q, classId, chapterId, lessonId, homeworkId, studentId, period, scoreBand (low | mid | high), scoreBin (0–9)`. Mục có `submissionId, homeworkId, title, score, maxScore, mark, submittedAt, correctCount, wrongCount, durationSeconds, studentId, studentName, username` và vị trí. Kèm `summary: { submissions, guests, average, belowFive, belowFiveGuests, bins: [10 số] }`; riêng `bins` bỏ qua `scoreBand`, `scoreBin`.
+- `results-export`: cùng bộ lọc, tối đa 5.000 bài mới nhất; `total` là số bài thật để FE báo khi tệp bị cắt.
+- `accounts`: lọc `q, status (active | never | locked)`, `sort (active | new | submissions | title)`. Mục có `id, username, fullName, isLocked, createdAt, lastActiveAt, submissions, average`.
+- `account-detail` (`id`): thông tin tài khoản, `stats { submissions, exams, average, best, practices }`, `days` (ngày có làm thử thách, mới trước), `trend` (tối đa 30 bài, cũ trước), `lessons [{ lessonId, name, correct, total }]` thấp nhất trước, `documents` (tối đa 10). 404 nếu không phải tài khoản khách.
+- `exam-detail` (`id`): thông tin đề, `open` (khách có thấy thật không), `stats { submissions, guests, average, best, averageSeconds, bins }`, `attempts` (mọi lượt sẽ mất nếu xóa đề), `practices`, `practiceSince`, `hardest [{ id, number, wrong, total, text }]` tối đa 5. 404 nếu không phải đề khách.
+
+## Thao tác: `guestAction(action, data)`
+
+| action | data | trả về, lỗi |
+|---|---|---|
+| `copy-exams` | `{ open, items: [{ homeworkId, lessonId, title }] }`, 1–20 mục | `{ results: [{ homeworkId, id, live } \| { homeworkId, error }] }`. Mỗi đề một giao dịch, thử lại riêng được |
+| `move-exam` | `{ id, lessonId }` | `{ id }`. 409 nếu bài học đích không còn, 404 nếu không phải đề khách |
+
+Lượt luyện của từng đề chỉ có từ khi migration đợt 2 chạy (`practiceSince`); lượt trước đó không gắn được với đề.
