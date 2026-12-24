@@ -30,10 +30,10 @@ Theo [kế hoạch](plan.md). Chỉ đánh dấu sau khi Claude đã review và 
 
 ### Hoàn tất đợt 1
 
-- [x] T16 Migration B `release/20261225000000_guest_move_hsa_tsa.sql` (để ngoài `supabase/migrations/` cho đến T19 để `db push` không chạy sớm) kèm test: đủ 12 tài liệu, giữ mã và lượt tải, dừng khi số liệu lệch. Chưa đưa vào `main`. (US1)
+- [x] T16 Migration B `supabase/migrations/20261225000000_guest_move_hsa_tsa.sql` (chỉ đưa vào sau khi FE mới đã chạy) kèm test: đủ 12 tài liệu, giữ mã và lượt tải, dừng khi số liệu lệch. (US1)
 - [x] T17 Kiểm tra tổng: test DB và Edge Function, esbuild TS, `npm test`, `npm run build`, trình duyệt theo mục 6 của kế hoạch, đối chiếu SC-001 đến SC-005.
-- [ ] T18 **Dừng xin phép** → migration A, deploy hàm, push FE, kiểm tra site thật chỉ đọc.
-- [ ] T19 **Dừng xin phép** → xuất bản sao 12 tài liệu, chạy migration B, đối chiếu tổng và 12 đường dẫn (SC-003).
+- [x] T18 **Dừng xin phép** → migration A, deploy hàm, push FE, kiểm tra site thật chỉ đọc.
+- [x] T19 **Dừng xin phép** → xuất bản sao 12 tài liệu, chạy migration B, đối chiếu tổng và 12 đường dẫn (SC-003).
 
 ## Đợt 2 — Theo dõi
 
