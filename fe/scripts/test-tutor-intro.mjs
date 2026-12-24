@@ -23,11 +23,14 @@ globalThis.document = {
   getElementById: () => null
 }
 
+const { api } = await import('../src/js/api.js')
 const {
+  fetchNewestExams,
   formatScheduleSlot,
   renderIntroClassCards,
   renderIntroLatest,
-  renderSampleQuestion
+  renderSampleQuestion,
+  renderTutorIntroView
 } = await import('../src/js/views/mochi/tutor-intro.js')
 const { TUTOR_PROFILE } = await import('../src/js/data/tutor-profile.js')
 
@@ -106,4 +109,35 @@ test('Nội dung mới: escape dữ liệu, bỏ nhóm trống, liên kết đú
   assert.match(list, /Đề mới nhất/)
   // Giữ đúng thứ tự mới nhất trước của máy chủ, tối đa 4 đề.
   assert.deepEqual([...list.matchAll(/id=(e\d)/g)].map(m => m[1]), ['e1', 'e2', 'e3', 'e4'])
+})
+
+test('Đề mới nhất: mỗi môn và khối một đề, mới nhất trước, có dự phòng khi lỗi', async t => {
+  const exams = {
+    hoa11: [{ id: 'h11', createdAt: '2026-12-21T11:43:57+00:00' }, { id: 'h11-cu', createdAt: '2026-12-21T11:41:00+00:00' }],
+    toan11: [{ id: 't11', createdAt: '2026-12-21T09:04:00+00:00' }],
+    hoa12: [{ id: 'h12', createdAt: '2026-12-21T10:17:00+00:00' }],
+    trong: []
+  }
+  let classes = ['toan11', 'trong', 'loi', 'hoa12', 'hoa11'].map(id => ({ id }))
+  t.mock.method(api, 'guestList', async (resource, { classId } = {}) => {
+    if (resource === 'catalog') {
+      if (!classes) throw new Error('lỗi')
+      return { classes }
+    }
+    if (classId === 'loi') throw new Error('lỗi')
+    return { items: classId ? exams[classId] : [{ id: 'chung' }] }
+  })
+  assert.deepEqual((await fetchNewestExams()).map(x => x.id), ['h11', 'h12', 't11'])
+  classes = null
+  assert.deepEqual((await fetchNewestExams()).map(x => x.id), ['chung'])
+})
+
+test('Trang giới thiệu: gia sư đứng đầu, rồi kinh nghiệm, lớp đang mở, học miễn phí', () => {
+  const html = renderTutorIntroView()
+  const order = ['<h1 id="m-intro-title">Nguyễn Văn Học</h1>', 'Điểm thi THPT 2022', 'Kinh nghiệm giảng dạy', 'id="m-intro-classes"', 'id="m-intro-start-title"', 'data-quiz-body', 'data-latest']
+    .map(text => html.indexOf(text))
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? -1)), order.join(','))
+  assert.equal(html.match(/<h1/g).length, 1)
+  assert.match(html, /<strong>9\.75<\/strong><span>Hóa<\/span>/)
+  for (const { title } of TUTOR_PROFILE.experiences) assert.equal(html.split(`<h3>${title}</h3>`).length, 2)
 })
