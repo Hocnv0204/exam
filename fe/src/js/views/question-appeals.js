@@ -13,7 +13,8 @@ const esc = escapeAppealHtml
 const buttonStyle = 'width:auto!important;padding:8px 12px;'
 
 export function questionAppealReviewContext(result, user, token, hash = '') {
-  if (!result || !token || user?.role !== 'STUDENT' || hash.includes('trial=true')) return null
+  // Khách không có mục hỏi về câu: máy chủ trả 401, gọi vào sẽ làm khách bị đăng xuất.
+  if (!result || !token || user?.role !== 'STUDENT' || user.isGuest || hash.includes('trial=true')) return null
   const sub = result.submission || result
   if (result.isTrial || result.is_trial || sub.isTrial || sub.is_trial) return null
   const id = sub.id || sub.submissionId || result.submissionId

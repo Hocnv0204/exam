@@ -19,6 +19,7 @@ const result = { submissionId, submittedAt: '2026-10-30T00:00:00Z' }
 assert.deepEqual(context(result, user, 'token'), { submissionId })
 assert.equal(context(result, user, null), null)
 assert.equal(context(result, { ...user, role: 'ADMIN' }, 'token'), null)
+assert.equal(context(result, { ...user, isGuest: true }, 'token'), null, 'khách không gọi question-appeals, nếu không sẽ bị đăng xuất')
 assert.equal(context(result, user, 'token', '#assignment-review?trial=true'), null)
 for (const altered of [{ ...result, isTrial: true }, { ...result, status: 'IN_PROGRESS' }, { ...result, studentId: id(2) }, { submissionId }]) assert.equal(context(altered, user, 'token'), null)
 assert.equal(context({ submission: { id: submissionId, submittedAt: result.submittedAt, is_trial: true } }, user, 'token'), null)
