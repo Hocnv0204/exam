@@ -608,7 +608,7 @@ html[data-admin-ui="pro"] #guest-site .gsx-hardest strong {
 html[data-admin-ui="pro"] #guest-site .gsx-hardest strong {
   text-align: right;
 }
-html[data-admin-ui="pro"] #guest-site .gsx-hardest span:not(.gsi-meter) {
+html[data-admin-ui="pro"] #guest-site .gsx-hardest li > span:not(.gsi-meter) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -891,7 +891,7 @@ html[data-admin-ui="pro"] #guest-site .gsp-links a {
     grid-template-columns: minmax(0, 1fr) 80px 44px;
     gap: 4px 10px;
   }
-  html[data-admin-ui="pro"] #guest-site .gsx-hardest span:not(.gsi-meter) {
+  html[data-admin-ui="pro"] #guest-site .gsx-hardest li > span:not(.gsi-meter) {
     grid-column: 1 / -1;
     grid-row: 2;
   }

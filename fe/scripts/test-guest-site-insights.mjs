@@ -129,6 +129,9 @@ test('Chi tiết đề: chưa có bài thì không vẽ cột; chương đang �
   const some = exam.detailHtml({ ...examData, stats: { ...examData.stats, submissions: 3, guests: 2, average: 6, best: 9, averageSeconds: 60, bins: [0, 0, 0, 0, 1, 0, 0, 0, 1, 1] } }, { items: [row()], total: 3 }, places)
   assert.deepEqual([...some.matchAll(/điểm: (\d+)"/g)].map(m => m[1]).filter((_, i) => i % 2 === 0), ['0', '0', '1', '0', '2'])
   assert.match(exam.hardestHtml([{ number: 3, wrong: 2, total: 3, text: '' }]), /dạng hình ảnh[\s\S]*67%/)
+  const cut = exam.hardestHtml([{ number: 1, wrong: 1, total: 1, text: 'Cho $x=1$ và $y = \\fra' }, { number: 2, wrong: 1, total: 1, text: 'Tính $a<b$' }])
+  assert.match(cut, /Cho \$x=1\$ và…</, 'công thức bị cắt dở thì bỏ')
+  assert.match(cut, /Tính \$a&lt;b\$</)
 })
 
 test('Sao chép: tên gợi ý không lặp, không quá 120 ký tự; thiếu nơi lưu thì chỉ đúng ô', () => {

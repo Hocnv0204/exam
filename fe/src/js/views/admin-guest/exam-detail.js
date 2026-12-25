@@ -1,6 +1,7 @@
 import { api } from '../../api.js'
 import { escapeHtml as esc } from '../../utils/curriculum-search.js'
 import { findBranch } from '../../utils/guest-catalog.js'
+import { renderMath } from '../../utils/exam-parser.js'
 import { button, failure, flipSwitch, icon, loading, message, number, table, toggle } from './ui.js'
 import { bars, binItems, card, copyText, markText, meter, metric, minutes, resultRow, when } from './stats.js'
 import { bindDestination, destinationFields, editExamLink, examLink } from './exams.js'
@@ -9,11 +10,14 @@ const quiet = { silent: true }
 
 const switchRow = (title, text, control) => `<li><div><strong>${esc(title)}</strong><p>${esc(text)}</p></div>${control}</li>`
 
+/** Máy chủ cắt ở 300 ký tự: nếu cắt giữa công thức thì bỏ phần công thức dở, tránh hiện ký hiệu thô. */
+const wholeMath = text => (text.split('$').length % 2 ? text : `${text.slice(0, text.lastIndexOf('$')).trimEnd()}…`)
+
 export function hardestHtml(rows) {
   if (!rows.length) return '<p class="gsi-empty">Chưa có câu nào bị làm sai.</p>'
   return `<ul class="gsx-hardest">${rows.map(q => {
     const percent = Math.round(q.wrong / q.total * 100)
-    return `<li><b>Câu ${number(q.number)}</b><span title="${esc(q.text)}">${esc(q.text || 'Câu hỏi dạng hình ảnh')}</span>${meter(percent, 'low')}<strong>${percent}%</strong></li>`
+    return `<li><b>Câu ${number(q.number)}</b><span>${esc(wholeMath(q.text) || 'Câu hỏi dạng hình ảnh')}</span>${meter(percent, 'low')}<strong>${percent}%</strong></li>`
   }).join('')}</ul>`
 }
 
@@ -91,6 +95,7 @@ export async function mount(ctx) {
       places = tree
       drawHead()
       ctx.body.innerHTML = detailHtml(data, results, places)
+      renderMath($('.gsx-hardest'))
       void loadQr()
     } catch (error) {
       if (!ctx.alive()) return
