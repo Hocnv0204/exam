@@ -30,6 +30,22 @@ export function examStartErrorMessage(err) {
   }
 }
 
+// Máy chủ trả lời dứt khoát là không ghi bài (đề tắt, sai phiên, dữ liệu lỗi, hết đăng nhập) → nộp lại an toàn.
+// Mất mạng, 5xx, 409 (đã có bài nộp / hết giờ) không thuộc nhóm này: vẫn khóa để tránh nộp trùng.
+export function isSubmitRejected(err) {
+  return [400, 403, 404].includes(err?.status) || isLoginExpired(err)
+}
+function submitRejectedReason(err) {
+  const message = String(err?.message || '')
+  if (/not found or not published/i.test(message)) return 'Đề thi đang tắt hoặc không còn tồn tại.'
+  if (/session|INVALID_TOKEN/i.test(message)) return 'Phiên thi trên thiết bị này không còn hợp lệ.'
+  if (/Forbidden|not assigned/i.test(message)) return 'Bạn không còn quyền làm đề thi này.'
+  return message || 'Yêu cầu nộp bài bị từ chối.'
+}
+function isLoginExpired(err) {
+  return String(err?.message || '').startsWith('Phiên làm việc đã hết hạn')
+}
+
 function escapeHtml(str) {
   if (!str) return ''
   return String(str)
@@ -2001,6 +2017,40 @@ export function bindExamRoomEvents() {
     })
   }
 
+  // Bài chắc chắn chưa được ghi: bỏ dấu "đã gửi" để thiết bị không bị khóa, cho gửi lại đúng bài này.
+  const showSubmitRejectedModal = (err, expired) => {
+    localStorage.removeItem(submitAttemptKey)
+    const needLogin = isLoginExpired(err)
+    let resent = false
+    const goToClasses = () => { window.location.hash = '#my-classes' }
+    showToast('Máy chủ chưa nhận bài.', 'error')
+    openModal(
+      'MÁY CHỦ CHƯA NHẬN BÀI',
+      `
+        <div style="text-align:center; padding:12px; color:#ef4444;">
+          <i class="fa-solid fa-triangle-exclamation" style="font-size:44px; margin-bottom:12px;"></i>
+          <p style="font-size:15px; color:#1e293b; font-weight:600; margin-bottom:8px;">Bài làm chưa được ghi nhận, bạn vẫn nộp lại được.</p>
+          <p style="font-size:13px; color:#64748b; line-height:1.5; margin-bottom:12px;">
+            ${needLogin
+              ? 'Bạn đã bị đăng xuất. Hãy đăng nhập lại rồi mở lại bài thi để nộp.'
+              : `Chi tiết: ${escapeHtml(submitRejectedReason(err))}<br>Hãy bấm Nộp lại. Nếu vẫn không được, hãy báo giáo viên.`}<br>
+            Đồng hồ vẫn đang chạy, nên nộp lại sớm.
+          </p>
+        </div>
+      `,
+      () => {
+        if (needLogin) { window.location.hash = '#login'; return true }
+        if (resent) return true
+        resent = true
+        isSubmitting = submittedOrUncertain = examLocked = false
+        performSubmit(expired)
+        return true
+      },
+      { confirmLabel: needLogin ? 'Đăng nhập lại' : 'Nộp lại', showCancel: !needLogin, cancelLabel: 'Về lớp học',
+        dismissOnBackdrop: false, onCancel: needLogin ? null : goToClasses }
+    )
+  }
+
   // Submit Handler
   const performSubmit = async (expired = false) => {
     expired = expired || remainingSeconds() <= 0
@@ -2047,6 +2097,10 @@ export function bindExamRoomEvents() {
       return result
     } catch (err) {
       console.error('Submit failed:', err)
+      if (isSubmitRejected(err)) {
+        showSubmitRejectedModal(err, expired)
+        return null
+      }
       const expiredOnServer = String(err?.message || '').includes('EXAM_EXPIRED')
       showToast(expiredOnServer ? 'Máy chủ báo phiên thi đã hết giờ.' : 'Chưa xác nhận được kết quả nộp bài.', 'error')
 

@@ -88,7 +88,16 @@ serve(async (req: Request) => {
     // 2. Authorization check for Student (skipped if trial lesson)
     if (user && user.role === 'STUDENT' && !isTrialLesson) {
       if (!homework.is_published) {
-        return errorResponse('Homework is not published', 403)
+        // Đề vừa tắt giữa giờ: học sinh đang thi dở tải lại trang vẫn vào tiếp được, hết giờ thì thôi.
+        const { data: session, error: sessionError } = homework.type === 'EXAM'
+          ? await serviceRoleClient.from('exam_sessions').select('created_at')
+              .eq('homework_id', homeworkId).eq('student_id', user.id).eq('status', 'ACTIVE')
+              .order('created_at', { ascending: false }).limit(1).maybeSingle()
+          : { data: null, error: null }
+        if (sessionError) return errorResponse('Failed to load homework', 500)
+        const openUntil = session
+          ? new Date(session.created_at).getTime() + Number(homework.duration_minutes) * 60000 + 90000 : 0
+        if (!(Date.now() <= openUntil)) return errorResponse('Homework is not published', 403)
       }
       if (!user.classIds || !user.classIds.includes(homeworkClassId)) {
         return errorResponse('Forbidden: You do not have access to this class homework', 403)

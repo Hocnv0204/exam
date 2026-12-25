@@ -111,6 +111,7 @@ async function scenario(responses, steps, options = {}) {
     },
     submitHomework: async body => {
       submissions.push(body)
+      if (options.submitErrors?.length) throw options.submitErrors.shift()
       if (options.submitError) throw new Error(options.submitError)
       return { submissionId: 'confirmed-submission' }
     },
@@ -276,6 +277,42 @@ await scenario([], async ({ advance, submissions, modals }) => {
   advance(6000)
   assert.equal(submissions.length, 1)
 }, { remainingMs: 5000, submitError: 'network unavailable' })
+
+// Máy chủ từ chối dứt khoát: bỏ khóa, cho nộp lại đúng bài; lỗi không rõ kết quả vẫn khóa như trên.
+const markerKey = `exam_submit_attempt_${homeworkId}_fixture`
+const httpError = (status, message) => Object.assign(new Error(message), { status })
+for (const [status, message] of [[404, 'Homework not found or not published'], [403, 'INVALID_SESSION'], [400, 'Validation error']]) {
+  await scenario([], async ({ advance, submissions, modals, localStorage }) => {
+    advance(6000)
+    await nextTick()
+    const rejected = modals.at(-1)
+    assert.equal(rejected.title, 'MÁY CHỦ CHƯA NHẬN BÀI')
+    assert.equal(rejected.options.confirmLabel, 'Nộp lại')
+    assert.doesNotMatch(rejected.body, /not published|INVALID_SESSION/, 'không hiện mã thô')
+    assert.equal(localStorage.getItem(markerKey), null, 'không để lại dấu khóa thiết bị')
+    assert.equal(submissions.length, 1, 'không tự gửi lại')
+    rejected.onConfirm()
+    rejected.onConfirm() // bấm đúp
+    await nextTick()
+    assert.equal(submissions.length, 2, 'chỉ gửi lại một lần')
+    assert.equal(JSON.stringify(submissions[1].answers), JSON.stringify(submissions[0].answers))
+    assert.equal(submissions[1].sessionToken, submissions[0].sessionToken)
+  }, { remainingMs: 5000, draftAnswers: serverEssay, submitErrors: [httpError(status, message)] })
+}
+await scenario([], async ({ advance, modals, localStorage }) => {
+  advance(6000)
+  await nextTick()
+  assert.equal(modals.at(-1).options.confirmLabel, 'Đăng nhập lại')
+  assert.equal(localStorage.getItem(markerKey), null)
+}, { remainingMs: 5000, submitErrors: [new Error('Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.')] })
+for (const error of [httpError(500, 'Failed to record exam submission'), httpError(409, 'SUBMISSION_CONFLICT'), new Error('Failed to fetch')]) {
+  await scenario([], async ({ advance, modals, localStorage }) => {
+    advance(6000)
+    await nextTick()
+    assert.equal(modals.at(-1).title, 'CHƯA XÁC NHẬN KẾT QUẢ NỘP BÀI')
+    assert.ok(localStorage.getItem(markerKey), 'chưa rõ kết quả thì vẫn khóa')
+  }, { remainingMs: 5000, submitErrors: [error] })
+}
 
 let finishAutosave
 await scenario([], async ({ advance, submissions, listeners }) => {

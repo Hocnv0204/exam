@@ -27,14 +27,14 @@ function sessionView(s, now) {
   return { deadlineAt: s.started + s.duration, serverNow: now, draftAnswers: structuredClone(s.draft) }
 }
 function start(s, token, now) {
-  if (s.role !== 'STUDENT' || !s.published || !s.enrolled || !s.targeted) throw Error('FORBIDDEN')
+  if (s.role !== 'STUDENT' || (!s.published && (s.status !== 'ACTIVE' || now > s.started + s.duration + grace)) || !s.enrolled || !s.targeted) throw Error('FORBIDDEN')
   if (s.status === 'ACTIVE') { s.token = token; return sessionView(s, now) }
   if (s.maxAttempts > 0 && s.submittedCount >= s.maxAttempts) throw Error('ATTEMPT_LIMIT')
   s.status = 'ACTIVE'; s.started = now; s.token = token
   return sessionView(s, now)
 }
 function autosave(s, token, answers, now) {
-  if (s.status !== 'ACTIVE' || s.token !== token || !s.published || s.violations >= s.maxViolations || now >= s.started + s.duration) throw Error('INVALID_TOKEN')
+  if (s.status !== 'ACTIVE' || s.token !== token || s.violations >= s.maxViolations || now >= s.started + s.duration) throw Error('INVALID_TOKEN')
   s.draft = answers
 }
 function commit(s, token, answers, now, fail = false) {
@@ -45,7 +45,7 @@ function commit(s, token, answers, now, fail = false) {
   }
   const cutoff = s.started + s.duration
   if (now >= cutoff && (now > cutoff + grace || JSON.stringify(s.draft) !== JSON.stringify(answers))) throw Error('EXAM_EXPIRED')
-  if (!s.enrolled || !s.targeted || !s.published) throw Error('FORBIDDEN')
+  if (!s.enrolled || !s.targeted) throw Error('FORBIDDEN')
   if (s.violations >= s.maxViolations && JSON.stringify(s.draft) !== JSON.stringify(answers)) throw Error('SUBMISSION_CONFLICT')
   // Transaction rollback: simulated answer insert failure leaves every row untouched.
   if (fail) throw Error('ANSWER_INSERT_FAILED')
@@ -68,6 +68,15 @@ test('access, publication, class and target are required even on restart', () =>
   assert.equal(start(s, 'second', minute).deadlineAt, 5 * minute)
   assert.equal(s.token, 'second')
   assert.throws(() => commit(s, 'first', [], minute), /INVALID_SESSION/)
+})
+
+test('exam switched off mid-attempt: running attempt finishes, new attempts stay blocked', () => {
+  const s = newExam({ maxAttempts: 0 }); start(s, 't', 0)
+  s.published = false
+  autosave(s, 't', [{ questionId: 'q' }], minute)
+  assert.equal(start(s, 'reload', 2 * minute).draftAnswers.length, 1)
+  assert.equal(commit(s, 'reload', s.draft, 3 * minute).id, 'stable-id')
+  assert.throws(() => start(s, 'again', 4 * minute), /FORBIDDEN/)
 })
 
 test('attempt limit and admin-created active reopen semantics', () => {

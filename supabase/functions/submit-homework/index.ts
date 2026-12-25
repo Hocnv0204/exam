@@ -59,7 +59,7 @@ serve(async (req: Request) => {
 
     const [{ data: homework, error: homeworkError }, studentAuthResult] = await Promise.all([hwPromise, authPromise])
 
-    if (homeworkError || !homework || !homework.is_published) {
+    if (homeworkError || !homework) {
       return errorResponse('Homework not found or not published', 404)
     }
 
@@ -73,6 +73,11 @@ serve(async (req: Request) => {
       }
     } else if (!isTrialHomework) {
       return errorResponse('Unauthorized: Missing token', 401)
+    }
+
+    // Đề vừa tắt giữa giờ: chỉ nhận bài thi kèm phiên đã mở (phiên được đối chiếu ngay bên dưới).
+    if (!homework.is_published && !(homework.type === 'EXAM' && user && sessionToken)) {
+      return errorResponse('Homework not found or not published', 404)
     }
 
     const classIdOfHomework = (homework.lessons as unknown as { chapters: { class_id: string } })?.chapters?.class_id
@@ -346,6 +351,7 @@ serve(async (req: Request) => {
       const msg = atomicResult.error.message || ''
       if (/EXAM_EXPIRED|SUBMISSION_CONFLICT|INVALID_SESSION|INVALID_ANSWERS|INVALID_DISQUALIFICATION|FORBIDDEN/.test(msg))
         return errorResponse(msg, /FORBIDDEN|INVALID_SESSION/.test(msg) ? 403 : 409)
+      if (/INVALID_EXAM/.test(msg)) return errorResponse('Homework not found or not published', 404)
       return errorResponse('Failed to record exam submission', 500)
     }
 
